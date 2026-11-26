@@ -24,6 +24,16 @@ jobs:
       - name: Restore missing platform folders
         run: flutter create . --platforms=android --project-name family_lists
 
+      # Flutter по умолчанию подписывает release debug-ключом, а на раннере он
+      # создаётся заново при каждой сборке → APK нельзя установить поверх
+      # предыдущего («Приложение не установлено»). Кэшируем ключ, чтобы
+      # подпись была стабильной и обновления ставились поверх.
+      - name: Cache debug keystore (stable signing)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android
+          key: android-debug-keystore-v1
+
       # КРИТИЧНО: шаблон Flutter кладёт разрешение INTERNET только в debug
       # и profile манифесты. В release-сборке интернета нет вообще — все
       # запросы падают, хотя браузер на том же телефоне работает.
