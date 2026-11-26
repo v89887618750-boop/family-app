@@ -24,6 +24,42 @@ jobs:
       - name: Restore missing platform folders
         run: flutter create . --platforms=android --project-name family_lists
 
+      # КРИТИЧНО: шаблон Flutter кладёт разрешение INTERNET только в debug
+      # и profile манифесты. В release-сборке интернета нет вообще — все
+      # запросы падают, хотя браузер на том же телефоне работает.
+      # Здесь прописываем нужные разрешения в основной манифест.
+      - name: Add Android permissions (INTERNET)
+        run: |
+          python3 - <<'PY'
+          import pathlib
+
+          path = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          text = path.read_text()
+
+          permissions = [
+              'android.permission.INTERNET',
+              'android.permission.RECEIVE_BOOT_COMPLETED',
+              'android.permission.SCHEDULE_EXACT_ALARM',
+          ]
+
+          missing = [p for p in permissions if p not in text]
+          if missing:
+              block = ''.join(
+                  '    <uses-permission android:name="%s" />\n' % p for p in missing
+              )
+              if '<application' in text:
+                  text = text.replace('<application', block + '    <application', 1)
+              else:
+                  text = text.replace('</manifest>', block + '</manifest>', 1)
+              path.write_text(text)
+              print('Added permissions:', ', '.join(missing))
+          else:
+              print('Permissions already present')
+
+          print('----- AndroidManifest.xml -----')
+          print(path.read_text())
+          PY
+
       # AGP 8.1 из шаблона Flutter 3.24 не умеет десугарить desugar_jdk_libs 2.x
       # (ошибка D8BackportedMethodsGenerator / "this.d is null" в lintVital).
       # Поднимаем AGP до 8.3.2 и фиксируем Kotlin.

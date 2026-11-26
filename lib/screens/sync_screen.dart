@@ -224,20 +224,46 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   /// Показывает текущий адрес сервера и позволяет поменять его с телефона —
-  /// без пересборки APK. Опечатку в URL теперь видно и можно исправить сразу.
+  /// без пересборки APK. Если в адресе невидимая проблема (кириллица,
+  /// пробел), она сразу выводится красным текстом.
   Widget _buildConnectionCard() {
     final url = SyncService.effectiveUrl;
+    final problem = SyncService.validateUrl();
 
     return Card(
-      child: ListTile(
-        leading: const Icon(Icons.dns, color: Colors.teal),
-        title: const Text('Адрес сервера'),
-        subtitle: SelectableText(url.isEmpty ? 'не задан' : url),
-        trailing: IconButton(
-          tooltip: 'Изменить адрес',
-          icon: const Icon(Icons.edit),
-          onPressed: _editConnection,
-        ),
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.dns, color: Colors.teal),
+            title: const Text('Адрес сервера'),
+            subtitle: SelectableText(url.isEmpty ? 'не задан' : url),
+            trailing: IconButton(
+              tooltip: 'Изменить адрес',
+              icon: const Icon(Icons.edit),
+              onPressed: _editConnection,
+            ),
+          ),
+          if (problem != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.warning_amber, color: Colors.orange, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      problem,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.deepOrange,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

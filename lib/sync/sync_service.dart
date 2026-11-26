@@ -135,11 +135,64 @@ class SyncService {
   }
 
   /// Адрес сервера: ручная настройка с телефона важнее значения из сборки.
-  static String get effectiveUrl => (_urlOverride ?? SupabaseConfig.url).trim();
+  ///
+  /// Приводим к «базе»: убираем пробелы, хвостовые «/» и путь `/rest/v1`,
+  /// который часто копируют из Supabase (там он называется API URL).
+  /// Иначе запросы уходили бы на `/rest/v1/auth/v1/signup` и получали 404.
+  static String get effectiveUrl {
+    var value = (_urlOverride ?? SupabaseConfig.url).trim();
 
-  /// Anon-ключ: тоже можно переопределить на устройстве.
+    while (value.endsWith('/')) {
+      value = value.substring(0, value.length - 1);
+    }
+    if (value.endsWith('/rest/v1')) {
+      value = value.substring(0, value.length - '/rest/v1'.length);
+    }
+    while (value.endsWith('/')) {
+      value = value.substring(0, value.length - 1);
+    }
+    return value;
+  }
+
+  /// Anon/publishable-ключ: тоже можно переопределить на устройстве.
   static String get effectiveAnonKey =>
       (_keyOverride ?? SupabaseConfig.anonKey).trim();
+
+  /// Проверяет адрес на «невидимые» проблемы, из-за которых DNS не находит
+  /// сервер: кириллические буквы вместо латинских (с/х/а/е/о выглядят так же),
+  /// пробелы, отсутствие https://.
+  ///
+  /// Возвращает текст проблемы или null, если адрес выглядит корректно.
+  static String? validateUrl() {
+    final url = effectiveUrl;
+    if (url.isEmpty) return 'Адрес сервера не задан.';
+
+    for (var index = 0; index < url.length; index++) {
+      final code = url.codeUnitAt(index);
+      if (code > 127) {
+        final char = url.substring(index, index + 1);
+        return 'В адресе нелатинский символ на позиции ${index + 1}: '
+            '«$char» (код $code). Часто это кириллица, похожая на латиницу. '
+            'Скопируйте адрес в Supabase кнопкой Copy и вставьте — '
+            'руками не набирайте.';
+      }
+    }
+    if (url.contains(' ')) {
+      return 'В адресе есть пробел — уберите его.';
+    }
+    if (!url.startsWith('https://')) {
+      return 'Адрес должен начинаться с https://';
+    }
+    if (!url.contains('.')) {
+      return 'Адрес выглядит неполным: нет домена.';
+    }
+    return null;
+  }
+
+  static void _ensureUrlValid() {
+    final problem = validateUrl();
+    if (problem != null) throw SyncException(problem);
+  }
 
   /// Явно задать адрес и ключ на устройстве — без пересборки APK.
   /// Пустая строка сбрасывает переопределение.
@@ -206,6 +259,7 @@ class SyncService {
       throw const SyncException('Синхронизация не настроена на этой сборке.');
     }
     final uri = Uri.parse('${effectiveUrl}/auth/v1/token?grant_type=password');
+    _ensureUrlValid();
     final http.Response response;
     try {
       response = await http
@@ -228,6 +282,7 @@ class SyncService {
       throw const SyncException('Синхронизация не настроена на этой сборке.');
     }
     final uri = Uri.parse('${effectiveUrl}/auth/v1/signup');
+    _ensureUrlValid();
     final http.Response response;
     try {
       response = await http
@@ -361,6 +416,7 @@ class SyncService {
     if (!isSignedIn) {
       throw const SyncException('Сначала войдите в аккаунт семьи.');
     }
+    _ensureUrlValid();
 
     final db = await DatabaseHelper.instance.database;
     final errors = <String>[];
