@@ -339,6 +339,24 @@ class _SyncScreenState extends State<SyncScreen> {
     });
   }
 
+  Future<void> _ping() => _run(() async {
+        final result = await SyncService.ping();
+        if (!mounted) return;
+        setState(() {
+          _isError = false;
+          _status = result;
+        });
+      });
+
+  Future<void> _resetConnection() => _run(() async {
+        await SyncService.saveConnection(url: '', anonKey: '');
+        if (!mounted) return;
+        setState(() {
+          _isError = false;
+          _status = 'Адрес сброшен к значению из сборки.';
+        });
+      });
+
   @override
   Widget build(BuildContext context) {
     final configured = SyncService.isConfigured;
@@ -351,6 +369,26 @@ class _SyncScreenState extends State<SyncScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           _buildConnectionCard(),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.wifi_tethering),
+                  label: const Text('Проверить связь'),
+                  onPressed: _busy ? null : _ping,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.restore),
+                  label: const Text('Сбросить адрес'),
+                  onPressed: _busy ? null : _resetConnection,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           if (!configured)
             _buildNotConfigured()
@@ -358,31 +396,31 @@ class _SyncScreenState extends State<SyncScreen> {
             _buildAuthForm()
           else
             _buildSignedIn(email),
-          if (configured) ...[
-            const SizedBox(height: 20),
-            if (_busy)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(8),
-                  child: CircularProgressIndicator(),
-                ),
+          const SizedBox(height: 20),
+          if (_busy)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: CircularProgressIndicator(),
               ),
-            if (_status != null)
-              Card(
-                color: _isError ? Colors.red.shade50 : Colors.teal.shade50,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SelectableText(
-                    _status!,
-                    style: TextStyle(
-                      color: _isError
-                          ? Colors.red.shade900
-                          : Colors.teal.shade900,
-                    ),
+            ),
+          if (_status != null)
+            Card(
+              color: _isError ? Colors.red.shade50 : Colors.teal.shade50,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SelectableText(
+                  _status!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontFamily: 'monospace',
+                    color: _isError
+                        ? Colors.red.shade900
+                        : Colors.teal.shade900,
                   ),
                 ),
               ),
-          ],
+            ),
         ],
       ),
     );

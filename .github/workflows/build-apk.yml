@@ -193,7 +193,8 @@ jobs:
         run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+            --dart-define=BUILD_TAG="$(date -u +%Y%m%d-%H%M)"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

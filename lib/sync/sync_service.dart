@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
+import '../utils/build_info.dart';
 import 'supabase_config.dart';
 
 /// Ошибка синхронизации с человекочитаемым текстом.
@@ -192,6 +194,44 @@ class SyncService {
   static void _ensureUrlValid() {
     final problem = validateUrl();
     if (problem != null) throw SyncException(problem);
+  }
+
+  /// Короткий отпечаток адреса (SHA-256): позволяет сверить строку с эталоном
+  /// без чтения глазами — в том числе если буквы-двойники неразличимы.
+  static String urlFingerprint() {
+    final digest = sha256.convert(utf8.encode(effectiveUrl));
+    return digest.toString().substring(0, 16);
+  }
+
+  /// Диагностика связи: реальный запрос к серверу и полный текст ошибки.
+  /// Результат выводится в приложении и пересылается разработчику как есть.
+  static Future<String> ping() async {
+    final lines = <String>[
+      'Сборка: ${BuildInfo.tag}',
+      'Адрес: $effectiveUrl',
+      'Длина адреса: ${effectiveUrl.length}',
+      'Отпечаток адреса: ${urlFingerprint()}',
+    ];
+
+    final problem = validateUrl();
+    if (problem != null) {
+      lines.add('Проблема адреса: $problem');
+      return lines.join('\n');
+    }
+
+    try {
+      final response = await http
+          .get(Uri.parse('$effectiveUrl/rest/v1/'), headers: _baseHeaders())
+          .timeout(const Duration(seconds: 15));
+      lines.add('Связь есть. HTTP ${response.statusCode}');
+      final body = response.body;
+      lines.add(body.length > 240 ? '${body.substring(0, 240)}…' : body);
+    } catch (e) {
+      lines.add('Исключение: ${e.runtimeType}');
+      lines.add(e.toString());
+    }
+
+    return lines.join('\n');
   }
 
   /// Явно задать адрес и ключ на устройстве — без пересборки APK.

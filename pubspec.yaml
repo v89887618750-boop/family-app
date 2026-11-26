@@ -26,6 +26,8 @@ dependencies:
   # supabase_flutter здесь НЕ используется — он тянет app_links,
   # который ломает сборку на Flutter 3.24 / AGP 8.3.
   http: ^1.2.0
+  # Чистый Dart (без нативных плагинов): отпечаток адреса для диагностики.
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:

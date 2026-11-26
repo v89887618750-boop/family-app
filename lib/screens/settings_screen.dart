@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
+import '../utils/build_info.dart';
 import '../utils/startup_log.dart';
 import 'sync_screen.dart';
 
@@ -353,6 +354,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: Icon(Icons.storage, color: Colors.blue),
             title: Text('Версия схемы базы данных'),
             subtitle: Text('16'),
+          ),
+          const ListTile(
+            leading: Icon(Icons.build, color: Colors.grey),
+            title: Text('Сборка'),
+            subtitle: Text(BuildInfo.tag),
           ),
           const Divider(),
           const ListTile(
