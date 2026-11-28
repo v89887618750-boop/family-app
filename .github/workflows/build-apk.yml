@@ -189,9 +189,20 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # Теперь это реальный шлюз: ошибки компиляции видны сразу и по-человечески.
+      # Реальный шлюз: ошибки компиляции видны сразу.
+      # Строки с ошибками дополнительно превращаются в аннотации GitHub —
+      # так их видно через API, не выкачивая логи.
       - name: Analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos --no-fatal-warnings > analyze.log 2>&1
+          status=$?
+          grep -E "error •|warning •" analyze.log | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          echo "----- анализ -----"
+          cat analyze.log
+          exit $status
 
       - name: Generate App Icons
         run: dart run flutter_launcher_icons

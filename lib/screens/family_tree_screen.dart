@@ -406,8 +406,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final surnameController = TextEditingController();
     final nameController = TextEditingController();
 
-    final List<String> relationOptions;
-    String relation;
+    // Значения по умолчанию заданы сразу: ветки switch ниже их только меняют,
+    // так что переменные точно инициализированы.
+    List<String> relationOptions = <String>['Сын', 'Дочь'];
+    String relation = 'Сын';
+
     switch (kind) {
       case _RelativeKind.child:
         relationOptions = <String>['Сын', 'Дочь'];
@@ -662,25 +665,22 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         break;
 
       case _RelativeKind.parent:
-        final parentType = newRelation == 'Мать' ? 'mother' : 'father';
+        // Ветки switch в Dart делят одну область видимости, поэтому имя
+        // переменной отличается от ветки child выше.
+        final newParentType = newRelation == 'Мать' ? 'mother' : 'father';
         await db.insert('relations', {
           'a_id': newId,
           'b_id': anchor.id,
-          'type': parentType,
+          'type': newParentType,
         });
         break;
     }
   }
 
   static String _kindTitle(_RelativeKind kind) {
-    switch (kind) {
-      case _RelativeKind.child:
-        return 'ребёнка';
-      case _RelativeKind.spouse:
-        return 'супруга(у)';
-      case _RelativeKind.parent:
-        return 'родителя';
-    }
+    if (kind == _RelativeKind.child) return 'ребёнка';
+    if (kind == _RelativeKind.spouse) return 'супруга(у)';
+    return 'родителя';
   }
 
   Widget _buildNode(_TreePerson person) {
