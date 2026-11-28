@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/app_settings.dart';
 import 'tasks_screen.dart';
 import 'purchases_screen.dart';
 import 'family_screen.dart';
@@ -9,8 +10,18 @@ import 'dashboard_screen.dart'; // <-- Импортируем дашборд
 class HomeScreen extends StatefulWidget {
   final Function(bool) onThemeChanged;
   final Function(double) onFontSizeChanged;
+  final Future<void> Function({
+    required bool auto,
+    required String from,
+    required String to,
+  })? onThemeScheduleChanged;
 
-  const HomeScreen({super.key, required this.onThemeChanged, required this.onFontSizeChanged});
+  const HomeScreen({
+    super.key,
+    required this.onThemeChanged,
+    required this.onFontSizeChanged,
+    this.onThemeScheduleChanged,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -18,6 +29,21 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStartScreen();
+  }
+
+  /// Какой экран открывать при запуске — настраивается в «Настройках».
+  Future<void> _loadStartScreen() async {
+    final startIndex = await AppSettings.startScreen();
+    if (!mounted) return;
+    if (startIndex >= 0 && startIndex < 6 && startIndex != _currentIndex) {
+      setState(() => _currentIndex = startIndex);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +57,11 @@ class _HomeScreenState extends State<HomeScreen> {
       const PurchasesScreen(),  // 2: Покупки
       const FamilyScreen(),     // 3: Семья
       const NotesScreen(),      // 4: Заметки
-      SettingsScreen(onThemeChanged: widget.onThemeChanged, onFontSizeChanged: widget.onFontSizeChanged), // 5: Настройки
+      SettingsScreen(
+        onThemeChanged: widget.onThemeChanged,
+        onFontSizeChanged: widget.onFontSizeChanged,
+        onThemeScheduleChanged: widget.onThemeScheduleChanged,
+      ), // 5: Настройки
     ];
 
     return Scaffold(

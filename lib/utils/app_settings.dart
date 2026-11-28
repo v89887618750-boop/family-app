@@ -1,0 +1,149 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Все пользовательские настройки в одном месте.
+///
+/// Хранятся в SharedPreferences (локально), синхронизация им не нужна:
+/// это настройки конкретного устройства.
+class AppSettings {
+  AppSettings._();
+
+  /// Индекс первого экрана при запуске (0 — Главная, 1 — Дела, …).
+  static const String _kStartScreen = 'start_screen';
+
+  /// Скрытые категории (не показываются в выпадающих списках).
+  static const String _kHiddenCategories = 'hidden_categories';
+
+  /// Напоминания включены.
+  static const String _kNotificationsEnabled = 'notifications_enabled';
+
+  /// Время напоминания по умолчанию для задач без указанного времени.
+  static const String _kDefaultReminderTime = 'default_reminder_time';
+
+  /// Тёмная тема по расписанию.
+  static const String _kThemeAuto = 'theme_auto';
+  static const String _kDarkFrom = 'dark_from';
+  static const String _kDarkTo = 'dark_to';
+
+  // --- Первый экран ---
+
+  static Future<int> startScreen() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_kStartScreen) ?? 0;
+  }
+
+  static Future<void> setStartScreen(int index) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kStartScreen, index);
+  }
+
+  // --- Скрытые категории ---
+
+  static Future<List<String>> hiddenCategories() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_kHiddenCategories) ?? <String>[];
+  }
+
+  static Future<void> setHiddenCategories(List<String> names) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kHiddenCategories, names);
+  }
+
+  static Future<void> setCategoryHidden(String name, bool hidden) async {
+    final current = await hiddenCategories();
+    final next = <String>[...current];
+    if (hidden) {
+      if (!next.contains(name)) next.add(name);
+    } else {
+      next.remove(name);
+    }
+    await setHiddenCategories(next);
+  }
+
+  /// Список категорий без скрытых.
+  static List<String> visibleCategories(
+    List<String> all,
+    List<String> hidden,
+  ) {
+    final visible = all.where((c) => !hidden.contains(c)).toList();
+    // Если скрыли всё — показываем всё, иначе не из чего выбирать.
+    return visible.isEmpty ? all : visible;
+  }
+
+  // --- Уведомления ---
+
+  static Future<bool> notificationsEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kNotificationsEnabled) ?? true;
+  }
+
+  static Future<void> setNotificationsEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kNotificationsEnabled, value);
+  }
+
+  /// Время по умолчанию «ЧЧ:ММ».
+  static Future<String> defaultReminderTime() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kDefaultReminderTime) ?? '09:00';
+  }
+
+  static Future<void> setDefaultReminderTime(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kDefaultReminderTime, value);
+  }
+
+  // --- Тёмная тема по расписанию ---
+
+  static Future<bool> themeAuto() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kThemeAuto) ?? false;
+  }
+
+  static Future<void> setThemeAuto(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kThemeAuto, value);
+  }
+
+  static Future<String> darkFrom() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kDarkFrom) ?? '20:00';
+  }
+
+  static Future<String> darkTo() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kDarkTo) ?? '07:00';
+  }
+
+  static Future<void> setDarkRange(String from, String to) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kDarkFrom, from);
+    await prefs.setString(_kDarkTo, to);
+  }
+
+  /// Нужна ли сейчас тёмная тема, если включено расписание.
+  static bool isNightNow(String from, String to, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final fromMinutes = _toMinutes(from);
+    final toMinutes = _toMinutes(to);
+    if (fromMinutes == null || toMinutes == null) return false;
+
+    final nowMinutes = current.hour * 60 + current.minute;
+    if (fromMinutes == toMinutes) return false;
+    if (fromMinutes < toMinutes) {
+      // Например, 12:00–18:00 — дневной интервал.
+      return nowMinutes >= fromMinutes && nowMinutes < toMinutes;
+    }
+    // Через полночь: 20:00–07:00.
+    return nowMinutes >= fromMinutes || nowMinutes < toMinutes;
+  }
+
+  static int? _toMinutes(String value) {
+    final parts = value.split(':');
+    if (parts.length != 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return hour * 60 + minute;
+  }
+}

@@ -4,21 +4,28 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
+import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import '../utils/build_info.dart';
 import '../utils/startup_log.dart';
 import 'profile_screen.dart';
 import 'sync_screen.dart';
 
-/// Настройки приложения: тема, размер шрифта, категории.
-/// Идентификатор семьи здесь больше не нужен и не показывается.
+/// Настройки приложения: тема, шрифт, категории, уведомления, экран запуска.
 class SettingsScreen extends StatefulWidget {
   final Function(bool) onThemeChanged;
   final Function(double) onFontSizeChanged;
+  final Future<void> Function({
+    required bool auto,
+    required String from,
+    required String to,
+  })? onThemeScheduleChanged;
 
   const SettingsScreen({
     super.key,
     required this.onThemeChanged,
     required this.onFontSizeChanged,
+    this.onThemeScheduleChanged,
   });
 
   @override
@@ -31,11 +38,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
   double _fontSize = 1.0;
   String _profileName = '';
 
+  // Новые настройки
+  bool _themeAuto = false;
+  String _darkFrom = '20:00';
+  String _darkTo = '07:00';
+  bool _notificationsEnabled = true;
+  String _reminderTime = '09:00';
+  int _startScreen = 0;
+  List<String> _hiddenCategories = <String>[];
+
+  static const List<String> _screenNames = [
+    'Главная',
+    'Дела',
+    'Покупки',
+    'Семья',
+    'Заметки',
+    'Настройки',
+  ];
+
   @override
   void initState() {
     super.initState();
     _loadPrefs();
     _loadCategories();
+    _loadExtraSettings();
+  }
+
+  Future<void> _loadExtraSettings() async {
+    final themeAuto = await AppSettings.themeAuto();
+    final darkFrom = await AppSettings.darkFrom();
+    final darkTo = await AppSettings.darkTo();
+    final notifications = await AppSettings.notificationsEnabled();
+    final reminder = await AppSettings.defaultReminderTime();
+    final startScreen = await AppSettings.startScreen();
+    final hidden = await AppSettings.hiddenCategories();
+
+    if (!mounted) return;
+    setState(() {
+      _themeAuto = themeAuto;
+      _darkFrom = darkFrom;
+      _darkTo = darkTo;
+      _notificationsEnabled = notifications;
+      _reminderTime = reminder;
+      _startScreen = startScreen;
+      _hiddenCategories = hidden;
+    });
   }
 
   Future<void> _loadPrefs() async {
@@ -224,6 +271,140 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return 'Очень крупный';
   }
 
+  // ---------------------------------------------------------------------------
+  // Новые настройки
+  // ---------------------------------------------------------------------------
+
+  Future<String?> _pickTime(String current) async {
+    final parts = current.split(':');
+    final initial = TimeOfDay(
+      hour: int.tryParse(parts.elementAt(0)) ?? 9,
+      minute: parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0,
+    );
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked == null) return null;
+    final hour = picked.hour.toString().padLeft(2, '0');
+    final minute = picked.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  Future<void> _onThemeAutoChanged(bool value) async {
+    setState(() => _themeAuto = value);
+    await AppSettings.setThemeAuto(value);
+    await widget.onThemeScheduleChanged?.call(
+      auto: value,
+      from: _darkFrom,
+      to: _darkTo,
+    );
+  }
+
+  Future<void> _pickDarkRange() async {
+    final from = await _pickTime(_darkFrom);
+    if (from == null || !mounted) return;
+    final to = await _pickTime(_darkTo);
+    if (to == null || !mounted) return;
+
+    setState(() {
+      _darkFrom = from;
+      _darkTo = to;
+    });
+    await AppSettings.setDarkRange(from, to);
+    await widget.onThemeScheduleChanged?.call(
+      auto: _themeAuto,
+      from: from,
+      to: to,
+    );
+  }
+
+  Future<void> _onNotificationsChanged(bool value) async {
+    setState(() => _notificationsEnabled = value);
+    await AppSettings.setNotificationsEnabled(value);
+  }
+
+  Future<void> _pickReminderTime() async {
+    final picked = await _pickTime(_reminderTime);
+    if (picked == null) return;
+    setState(() => _reminderTime = picked);
+    await AppSettings.setDefaultReminderTime(picked);
+  }
+
+  Future<int> _countRows(String table, String where) async {
+    final db = await DatabaseHelper.instance.database;
+    final result = await db.rawQuery('SELECT COUNT(*) FROM $table WHERE $where');
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  /// Удаляет выполненные дела, но НЕ трогает счётчики и показания.
+  Future<void> _clearCompletedTasks() async {
+    const where = "isCompleted = 1 AND (reading_value IS NULL OR reading_value = '')";
+    final count = await _countRows('tasks', where);
+    if (!mounted) return;
+    if (count == 0) {
+      _showMessage('Выполненных дел нет');
+      return;
+    }
+
+    final confirmed = await _confirm(
+      'Удалить выполненные дела?',
+      'Будет удалено: $count. Счётчики и показания останутся.',
+    );
+    if (confirmed != true) return;
+
+    final db = await DatabaseHelper.instance.database;
+    await SyncDb.deleteWhere(db, 'tasks', where: where, whereArgs: const []);
+    AppEvents.dataChanged();
+    _showMessage('Удалено дел: $count');
+  }
+
+  /// Удаляет купленные позиции из списка покупок.
+  Future<void> _clearCompletedPurchases() async {
+    const where = 'isCompleted = 1';
+    final count = await _countRows('purchases', where);
+    if (!mounted) return;
+    if (count == 0) {
+      _showMessage('Купленных позиций нет');
+      return;
+    }
+
+    final confirmed = await _confirm(
+      'Удалить купленные позиции?',
+      'Будет удалено: $count.',
+    );
+    if (confirmed != true) return;
+
+    final db = await DatabaseHelper.instance.database;
+    await SyncDb.deleteWhere(db, 'purchases', where: where, whereArgs: const []);
+    AppEvents.dataChanged();
+    _showMessage('Удалено позиций: $count');
+  }
+
+  Future<bool?> _confirm(String title, String text) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Удалить', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _toggleCategoryHidden(String name, bool hidden) async {
+    await AppSettings.setCategoryHidden(name, hidden);
+    final hiddenList = await AppSettings.hiddenCategories();
+    if (!mounted) return;
+    setState(() => _hiddenCategories = hiddenList);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -267,6 +448,101 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const Divider(),
+          SwitchListTile(
+            title: const Text('Тёмная тема по расписанию'),
+            subtitle: Text(
+              _themeAuto
+                  ? 'Тёмная с $_darkFrom до $_darkTo'
+                  : 'Включается и выключается автоматически',
+            ),
+            secondary: const Icon(Icons.brightness_auto),
+            value: _themeAuto,
+            onChanged: _onThemeAutoChanged,
+          ),
+          if (_themeAuto)
+            ListTile(
+              leading: const Icon(Icons.schedule),
+              title: const Text('Интервал тёмной темы'),
+              subtitle: Text('С $_darkFrom до $_darkTo'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _pickDarkRange,
+            ),
+          const Divider(),
+          const ListTile(
+            title: Text(
+              'Уведомления',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+          ),
+          SwitchListTile(
+            title: const Text('Напоминания'),
+            subtitle: const Text('Уведомления о делах и показаниях счётчиков'),
+            secondary: const Icon(Icons.notifications_active),
+            value: _notificationsEnabled,
+            onChanged: _onNotificationsChanged,
+          ),
+          if (_notificationsEnabled)
+            ListTile(
+              leading: const Icon(Icons.alarm),
+              title: const Text('Время напоминания'),
+              subtitle: Text(
+                'Если у дела не указано время, напомним в $_reminderTime',
+              ),
+              trailing: Text(
+                _reminderTime,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              onTap: _pickReminderTime,
+            ),
+          const Divider(),
+          const ListTile(
+            title: Text(
+              'Запуск',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.home_outlined),
+            title: const Text('Первый экран при запуске'),
+            subtitle: Text(_screenNames[_startScreen.clamp(0, 5)]),
+            trailing: DropdownButton<int>(
+              value: _startScreen.clamp(0, 5),
+              underline: const SizedBox.shrink(),
+              items: List.generate(_screenNames.length, (i) {
+                return DropdownMenuItem<int>(
+                  value: i,
+                  child: Text(_screenNames[i]),
+                );
+              }),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _startScreen = value);
+                AppSettings.setStartScreen(value);
+              },
+            ),
+          ),
+          const Divider(),
+          const ListTile(
+            title: Text(
+              'Очистка выполненных',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            subtitle: Text(
+              'Счётчики и показания коммунальных услуг не удаляются',
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.task_alt, color: Colors.teal),
+            title: const Text('Удалить выполненные дела'),
+            subtitle: const Text('Кроме счётчиков и показаний'),
+            onTap: _clearCompletedTasks,
+          ),
+          ListTile(
+            leading: const Icon(Icons.shopping_bag_outlined, color: Colors.teal),
+            title: const Text('Удалить купленные позиции'),
+            onTap: _clearCompletedPurchases,
+          ),
+          const Divider(),
           const ListTile(
             title: Text(
               'Категории',
@@ -280,12 +556,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ..._categories.map((cat) {
             final name = cat['name'] as String? ?? '';
+            final hidden = _hiddenCategories.contains(name);
             return ListTile(
-              leading: const Icon(Icons.label_outline, color: Colors.teal),
-              title: Text(name),
+              leading: Icon(
+                hidden ? Icons.label_off_outlined : Icons.label_outline,
+                color: hidden ? Colors.grey : Colors.teal,
+              ),
+              title: Text(
+                name,
+                style: TextStyle(
+                  color: hidden ? Colors.grey : null,
+                  fontStyle: hidden ? FontStyle.italic : null,
+                ),
+              ),
+              subtitle: hidden
+                  ? const Text('Скрыта в выпадающих списках')
+                  : null,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  IconButton(
+                    icon: Icon(
+                      hidden ? Icons.visibility_off : Icons.visibility,
+                      color: hidden ? Colors.grey : Colors.teal,
+                    ),
+                    tooltip: hidden ? 'Показать' : 'Скрыть',
+                    onPressed: () => _toggleCategoryHidden(name, !hidden),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.edit, color: Colors.blue),
                     tooltip: 'Переименовать',

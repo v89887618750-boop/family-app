@@ -9,6 +9,7 @@ import 'db/database_helper.dart';
 import 'screens/home_screen.dart';
 import 'screens/registration_screen.dart';
 import 'sync/sync_service.dart';
+import 'utils/app_settings.dart';
 import 'utils/notification_service.dart';
 import 'utils/startup_log.dart';
 
@@ -166,6 +167,12 @@ class _FamilyListsAppState extends State<FamilyListsApp>
   bool _isLoading = true;
   bool _isRegistered = false;
 
+  // Тёмная тема по расписанию
+  bool _themeAuto = false;
+  String _darkFrom = '20:00';
+  String _darkTo = '07:00';
+  Timer? _themeTimer;
+
   @override
   void initState() {
     super.initState();
@@ -175,39 +182,96 @@ class _FamilyListsAppState extends State<FamilyListsApp>
 
   @override
   void dispose() {
+    _themeTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  /// При возврате в приложение — тихо подтягиваем изменения из облака.
+  /// При возврате в приложение — тихо подтягиваем изменения из облака
+  /// и пересчитываем тему, если включено расписание.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(SyncService.autoSync());
+      if (_themeAuto) _applyAutoTheme();
     }
   }
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final themeAuto = await AppSettings.themeAuto();
+    final darkFrom = await AppSettings.darkFrom();
+    final darkTo = await AppSettings.darkTo();
+
     if (!mounted) return;
     setState(() {
-      _isDarkMode = prefs.getBool('isDarkMode') ?? false;
+      _themeAuto = themeAuto;
+      _darkFrom = darkFrom;
+      _darkTo = darkTo;
+      _isDarkMode = themeAuto
+          ? AppSettings.isNightNow(darkFrom, darkTo)
+          : (prefs.getBool('isDarkMode') ?? false);
       _fontSize = prefs.getDouble('fontSize') ?? 1.0;
       _isRegistered = (prefs.getString('my_name') ?? '').isNotEmpty;
       _isLoading = false;
     });
+
+    _restartThemeTimer();
   }
 
+  /// Раз в минуту проверяем, не пора ли переключить тему.
+  void _restartThemeTimer() {
+    _themeTimer?.cancel();
+    if (!_themeAuto) return;
+    _themeTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      _applyAutoTheme();
+    });
+  }
+
+  void _applyAutoTheme() {
+    if (!mounted || !_themeAuto) return;
+    final shouldBeDark = AppSettings.isNightNow(_darkFrom, _darkTo);
+    if (shouldBeDark != _isDarkMode) {
+      setState(() => _isDarkMode = shouldBeDark);
+    }
+  }
+
+  /// Переключение темы вручную отключает расписание.
   Future<void> toggleTheme(bool value) async {
-    setState(() => _isDarkMode = value);
+    setState(() {
+      _isDarkMode = value;
+      _themeAuto = false;
+    });
+    _themeTimer?.cancel();
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isDarkMode', value);
+    await AppSettings.setThemeAuto(false);
   }
 
   Future<void> changeFontSize(double value) async {
     setState(() => _fontSize = value);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('fontSize', value);
+  }
+
+  /// Вызывается из «Настроек», когда меняют расписание тёмной темы.
+  Future<void> applyThemeSchedule({
+    required bool auto,
+    required String from,
+    required String to,
+  }) async {
+    await AppSettings.setThemeAuto(auto);
+    await AppSettings.setDarkRange(from, to);
+    setState(() {
+      _themeAuto = auto;
+      _darkFrom = from;
+      _darkTo = to;
+      _isDarkMode = auto
+          ? AppSettings.isNightNow(from, to)
+          : (Theme.of(context).brightness == Brightness.dark);
+    });
+    _restartThemeTimer();
   }
 
   @override
@@ -259,6 +323,7 @@ class _FamilyListsAppState extends State<FamilyListsApp>
           ? HomeScreen(
               onThemeChanged: toggleTheme,
               onFontSizeChanged: changeFontSize,
+              onThemeScheduleChanged: applyThemeSchedule,
             )
           : RegistrationScreen(
               onRegistrationComplete: () {

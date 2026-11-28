@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
 import '../models/purchase.dart';
 import '../models/task.dart';
+import '../utils/app_settings.dart';
 import '../utils/notification_service.dart';
 
 /// Универсальный экран создания/редактирования дела или покупки.
@@ -55,9 +56,13 @@ class _AddEditScreenState extends State<AddEditScreen> {
   bool get _isTask => widget.type == 'task';
   bool get _isEditing => widget.item != null;
 
+  /// Категории, скрытые в настройках — их не показываем в списке выбора.
+  List<String> _hiddenCategories = <String>[];
+
   @override
   void initState() {
     super.initState();
+    _loadHiddenCategories();
 
     final item = widget.item;
     if (item is Task) {
@@ -109,12 +114,24 @@ class _AddEditScreenState extends State<AddEditScreen> {
 
   /// Категории для выпадающего списка: если сохранённая категория удалена
   /// из настроек, всё равно показываем её, чтобы Dropdown не упал.
+  /// Скрытые в настройках категории из списка убираются.
   List<String> get _categoryItems {
-    final items = <String>[...widget.categories];
+    var items = widget.categories
+        .where((c) => !_hiddenCategories.contains(c))
+        .toList();
+    if (items.isEmpty) {
+      items = <String>[...widget.categories];
+    }
     if (!items.contains(_selectedCategory)) {
       items.insert(0, _selectedCategory);
     }
     return items;
+  }
+
+  Future<void> _loadHiddenCategories() async {
+    final hidden = await AppSettings.hiddenCategories();
+    if (!mounted) return;
+    setState(() => _hiddenCategories = hidden);
   }
 
   String? _dueDateForStorage() {
@@ -249,19 +266,26 @@ class _AddEditScreenState extends State<AddEditScreen> {
     await _scheduleReminder(taskId, title, dueDate, dueTime);
   }
 
+  /// Напоминание ставится только если уведомления включены в настройках.
+  /// Если у дела нет времени, используется время по умолчанию из настроек.
   Future<void> _scheduleReminder(
     int taskId,
     String title,
     String? dueDate,
     String? dueTime,
   ) async {
-    if (dueDate == null || dueTime == null) return;
+    if (dueDate == null) return;
 
     try {
       await NotificationService.cancelNotification(taskId);
 
+      final enabled = await AppSettings.notificationsEnabled();
+      if (!enabled) return;
+
+      final time = dueTime ?? await AppSettings.defaultReminderTime();
+
       final dateParts = dueDate.split('-');
-      final timeParts = dueTime.split(':');
+      final timeParts = time.split(':');
       if (dateParts.length != 3 || timeParts.length != 2) return;
 
       var scheduled = DateTime(

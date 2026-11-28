@@ -64,15 +64,51 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     if (result == true) _loadData();
   }
 
+  /// Удаляет выполненные дела, но не трогает счётчики и показания:
+  /// их история нужна для графиков коммунальных платежей.
   Future<void> _clearCompleted() async {
+    const where =
+        "isCompleted = 1 AND (reading_value IS NULL OR reading_value = '')";
+
     final db = await DatabaseHelper.instance.database;
-    await SyncDb.deleteWhere(
-      db,
-      'tasks',
-      where: 'isCompleted = 1',
-      whereArgs: const <Object?>[],
+    final countResult =
+        await db.rawQuery('SELECT COUNT(*) FROM tasks WHERE $where');
+    final count = Sqflite.firstIntValue(countResult) ?? 0;
+
+    if (count == 0) {
+      _showMessage('Выполненных дел нет (счётчики не удаляются)');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Очистить выполненные?'),
+        content: Text(
+          'Будет удалено дел: $count.\n'
+          'Счётчики и показания коммунальных услуг останутся.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Удалить', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
     );
+
+    if (confirmed != true) return;
+
+    await SyncDb.deleteWhere(db, 'tasks', where: where, whereArgs: const []);
     _loadData();
+  }
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   List<Task> _getFilteredTasks(String filter) {
