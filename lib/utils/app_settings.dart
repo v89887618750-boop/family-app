@@ -24,6 +24,38 @@ class AppSettings {
   static const String _kDarkFrom = 'dark_from';
   static const String _kDarkTo = 'dark_to';
 
+  /// Кто я в семье: sync_id и имя выбранного человека из древа.
+  static const String _kMemberSyncId = 'my_member_sync_id';
+  static const String _kMemberName = 'my_member_name';
+
+  // --- Кто я в семье ---
+
+  static Future<String?> myMemberSyncId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kMemberSyncId);
+  }
+
+  static Future<String?> myMemberName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kMemberName);
+  }
+
+  /// Запоминает, кем из членов семьи является владелец телефона.
+  /// Пустые значения сбрасывают выбор.
+  static Future<void> setMyMember(String? syncId, String? name) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (syncId == null || syncId.isEmpty) {
+      await prefs.remove(_kMemberSyncId);
+    } else {
+      await prefs.setString(_kMemberSyncId, syncId);
+    }
+    if (name == null || name.isEmpty) {
+      await prefs.remove(_kMemberName);
+    } else {
+      await prefs.setString(_kMemberName, name);
+    }
+  }
+
   // --- Первый экран ---
 
   static Future<int> startScreen() async {

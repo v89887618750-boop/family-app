@@ -8,6 +8,7 @@ import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../utils/build_info.dart';
 import '../utils/startup_log.dart';
+import '../widgets/who_am_i.dart';
 import 'backup_screen.dart';
 import 'profile_screen.dart';
 import 'sync_screen.dart';
@@ -47,6 +48,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _reminderTime = '09:00';
   int _startScreen = 0;
   List<String> _hiddenCategories = <String>[];
+  String? _myMemberName;
 
   static const List<String> _screenNames = [
     'Главная',
@@ -73,6 +75,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final reminder = await AppSettings.defaultReminderTime();
     final startScreen = await AppSettings.startScreen();
     final hidden = await AppSettings.hiddenCategories();
+    final myMember = await AppSettings.myMemberName();
 
     if (!mounted) return;
     setState(() {
@@ -83,7 +86,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _reminderTime = reminder;
       _startScreen = startScreen;
       _hiddenCategories = hidden;
+      _myMemberName = myMember;
     });
+  }
+
+  Future<void> _pickMe() async {
+    final picked = await askWhoAmI(context);
+    if (!picked) return;
+    final name = await AppSettings.myMemberName();
+    if (!mounted) return;
+    setState(() => _myMemberName = name);
   }
 
   Future<void> _loadPrefs() async {
@@ -649,6 +661,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: const Text('Нажмите, чтобы изменить имя, дату и фото'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _openProfile,
+          ),
+          ListTile(
+            leading: const Icon(Icons.badge_outlined, color: Colors.teal),
+            title: const Text('Я в семье'),
+            subtitle: Text(
+              _myMemberName == null || _myMemberName!.isEmpty
+                  ? 'Не выбрано — нажмите, чтобы указать себя в древе'
+                  : _myMemberName!,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickMe,
           ),
           const Divider(),
           const Divider(),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../sync/sync_service.dart';
+import '../widgets/who_am_i.dart';
 
 /// Экран синхронизации: вход в общий аккаунт семьи и обмен данными.
 class SyncScreen extends StatefulWidget {
@@ -56,6 +57,9 @@ class _SyncScreenState extends State<SyncScreen> {
         await SyncService.signIn(email, password);
         if (!mounted) return;
         setState(() => _status = 'Вход выполнен. Теперь нажмите «Синхронизировать».');
+
+        // Спросим, кто это из членов семьи — чтобы не создавать дубль.
+        await askWhoAmI(context);
       });
 
   Future<void> _signUp() => _run(() async {
@@ -70,6 +74,9 @@ class _SyncScreenState extends State<SyncScreen> {
         if (!mounted) return;
         setState(() => _status = 'Аккаунт семьи создан. Запишите email и пароль — '
             'их нужно ввести на остальных телефонах.');
+
+        // Спросим, кто это из членов семьи.
+        await askWhoAmI(context);
       });
 
   Future<void> _signOut() => _run(() async {
