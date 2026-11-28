@@ -11,6 +11,7 @@ import '../utils/app_events.dart';
 import '../utils/person_utils.dart';
 import 'family_tree_screen.dart';
 import 'gifts_screen.dart';
+import 'numerology_screen.dart';
 
 /// «Моя семья»: карточки членов семьи, дата рождения и автоматический
 /// расчёт возраста (лет / месяцев / дней).
@@ -423,6 +424,24 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   onPressed: () {
                     Navigator.pop(sheetContext);
                     _showAddEditDialog(member: member);
+                  },
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.auto_awesome),
+                  label: const Text('Нумерология и матрица'),
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => NumerologyScreen(
+                          name: fullName,
+                          birthDate: birthDate,
+                          memberId: member['id'] as int?,
+                        ),
+                      ),
+                    );
                   },
                 ),
               ],

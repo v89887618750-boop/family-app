@@ -10,6 +10,7 @@ import '../utils/build_info.dart';
 import '../utils/startup_log.dart';
 import '../widgets/who_am_i.dart';
 import 'backup_screen.dart';
+import 'compatibility_screen.dart';
 import 'profile_screen.dart';
 import 'rooms_screen.dart';
 import 'sync_screen.dart';
@@ -658,6 +659,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const BackupScreen()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.auto_awesome, color: Colors.deepPurple),
+            title: const Text('Нумерология и совместимость'),
+            subtitle: const Text('Квадрат Пифагора и совместимость по датам'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const CompatibilityScreen(),
+                ),
               );
             },
           ),
