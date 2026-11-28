@@ -79,11 +79,144 @@ class _SyncScreenState extends State<SyncScreen> {
         await askWhoAmI(context);
       });
 
-  Future<void> _signOut() => _run(() async {
-        await SyncService.signOut();
-        if (!mounted) return;
-        setState(() => _status = 'Вы вышли из аккаунта. Данные остались на устройстве.');
+  /// Выход из семейного аккаунта: данные остаются на телефоне,
+  /// но обмен с облаком прекращается до следующего входа.
+  Future<void> _signOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Выйти из семьи?'),
+        content: const Text(
+          'Данные останутся на этом телефоне, но перестанут синхронизироваться '
+          'с другими устройствами. Чтобы вернуться, нужно снова войти '
+          'с e-mail и паролем семьи.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Выйти', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await _run(() async {
+      await SyncService.signOut();
+      if (!mounted) return;
+      setState(() => _status =
+          'Вы вышли из семьи. Данные остались на устройстве.');
+    });
+  }
+
+  /// Смена пароля семейного аккаунта.
+  Future<void> _changePassword() async {
+    if (!SyncService.isSignedIn) {
+      setState(() {
+        _isError = true;
+        _status = 'Сначала войдите в аккаунт семьи — пароль меняется у вошедшего.';
       });
+      return;
+    }
+
+    final passController = TextEditingController();
+    final repeatController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Сменить пароль'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Пароль используется на всех телефонах семьи. '
+              'После смены старый пароль перестанет работать.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: passController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Новый пароль',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: repeatController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Повторите пароль',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final password = passController.text;
+    if (password.length < 6) {
+      setState(() {
+        _isError = true;
+        _status = 'Пароль должен быть не короче 6 символов.';
+      });
+      return;
+    }
+    if (password != repeatController.text) {
+      setState(() {
+        _isError = true;
+        _status = 'Пароли не совпадают.';
+      });
+      return;
+    }
+
+    await _run(() async {
+      await SyncService.changePassword(password);
+      if (!mounted) return;
+      setState(() => _status = 'Пароль изменён. Запишите его — он нужен '
+          'на остальных телефонах семьи.');
+    });
+  }
+
+  /// Письмо для восстановления пароля на e-mail семьи.
+  Future<void> _sendResetEmail() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      setState(() {
+        _isError = true;
+        _status = 'Впишите e-mail семьи в поле выше и нажмите снова.';
+      });
+      return;
+    }
+
+    await _run(() async {
+      await SyncService.requestPasswordReset(email);
+      if (!mounted) return;
+      setState(() => _status =
+          'Письмо для восстановления отправлено на $email. '
+          'Проверьте почту и папку «Спам».');
+    });
+  }
 
   Future<void> _sync({bool full = false}) => _run(() async {
         final result = await SyncService.syncAll(full: full);
@@ -215,9 +348,24 @@ class _SyncScreenState extends State<SyncScreen> {
           onPressed: _busy ? null : () => _sync(full: true),
         ),
         const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.password),
+          label: const Text('Сменить пароль'),
+          onPressed: _busy ? null : _changePassword,
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.help_outline),
+          label: const Text('Забыли пароль? Отправить письмо'),
+          onPressed: _busy ? null : _sendResetEmail,
+        ),
+        const SizedBox(height: 8),
         TextButton.icon(
-          icon: const Icon(Icons.logout),
-          label: const Text('Выйти из аккаунта'),
+          icon: const Icon(Icons.logout, color: Colors.red),
+          label: const Text(
+            'Выйти из семьи',
+            style: TextStyle(color: Colors.red),
+          ),
           onPressed: _busy ? null : _signOut,
         ),
         const SizedBox(height: 16),

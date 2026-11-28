@@ -394,6 +394,59 @@ class SyncService {
     await _persistSession();
   }
 
+  /// Меняет пароль вошедшего пользователя (Supabase Auth).
+  static Future<void> changePassword(String newPassword) async {
+    if (!isConfigured) {
+      throw const SyncException('Синхронизация не настроена');
+    }
+    if ((_accessToken ?? '').isEmpty) {
+      throw const SyncException('Сначала войдите в аккаунт семьи');
+    }
+
+    final response = await http
+        .put(
+          Uri.parse('${effectiveUrl}/auth/v1/user'),
+          headers: _authHeaders(),
+          body: jsonEncode(<String, dynamic>{'password': newPassword}),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+
+    final body = _decodeMap(response.body);
+    final message = body['msg'] ?? body['error_description'] ?? body['message'];
+    throw SyncException(
+      message is String && message.isNotEmpty
+          ? 'Не удалось сменить пароль: $message'
+          : 'Не удалось сменить пароль (код ${response.statusCode})',
+    );
+  }
+
+  /// Просит Supabase отправить письмо для восстановления пароля.
+  static Future<void> requestPasswordReset(String email) async {
+    if (!isConfigured) {
+      throw const SyncException('Синхронизация не настроена');
+    }
+
+    final response = await http
+        .post(
+          Uri.parse('${effectiveUrl}/auth/v1/recover'),
+          headers: _baseHeaders(),
+          body: jsonEncode(<String, dynamic>{'email': email}),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+
+    final body = _decodeMap(response.body);
+    final message = body['msg'] ?? body['error_description'] ?? body['message'];
+    throw SyncException(
+      message is String && message.isNotEmpty
+          ? 'Письмо не отправлено: $message'
+          : 'Письмо не отправлено (код ${response.statusCode})',
+    );
+  }
+
   static Map<String, String> _baseHeaders() {
     return <String, String>{
       'apikey': effectiveAnonKey,
