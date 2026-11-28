@@ -955,8 +955,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         ? null
                         : member['birthday_id'] as int?;
 
-                    final deathStorage =
-                        deathDate == null ? null : _storageDate(deathDate);
+                    final deathValue = deathDate;
+                    final deathStorage = deathValue == null
+                        ? null
+                        : _storageDate(deathValue);
                     final currentDate =
                         _asString(member == null ? null : member['bday_date']);
 
@@ -975,7 +977,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                           'birthdays',
                           {
                             'name': fullName,
-                            'date': storageDate ?? currentDate ?? '',
+                            'date': storageDate ?? currentDate,
                             'category': relation,
                             'photo_path': photoPath,
                             'death_date': deathStorage,
