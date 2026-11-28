@@ -6,6 +6,7 @@ import 'family_screen.dart';
 import 'notes_screen.dart';
 import 'settings_screen.dart';
 import 'dashboard_screen.dart'; // <-- Импортируем дашборд
+import 'chat_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final Function(bool) onThemeChanged;
@@ -40,7 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadStartScreen() async {
     final startIndex = await AppSettings.startScreen();
     if (!mounted) return;
-    if (startIndex >= 0 && startIndex < 6 && startIndex != _currentIndex) {
+    if (startIndex >= 0 && startIndex < 7 && startIndex != _currentIndex) {
       setState(() => _currentIndex = startIndex);
     }
   }
@@ -62,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onFontSizeChanged: widget.onFontSizeChanged,
         onThemeScheduleChanged: widget.onThemeScheduleChanged,
       ), // 5: Настройки
+      const ChatScreen(),       // 6: Чат
     ];
 
     return Scaffold(
@@ -81,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.family_restroom), label: 'Семья'),
           NavigationDestination(icon: Icon(Icons.note), label: 'Заметки'),
           NavigationDestination(icon: Icon(Icons.settings), label: 'Настройки'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Чат'),
         ],
       ),
     );

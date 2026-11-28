@@ -817,7 +817,11 @@ class SyncService {
 
     final timestamp = _asInt(remoteRow['updated_at']);
     final payloadRaw = remoteRow['payload'];
-    final payload = payloadRaw is Map ? payloadRaw : const <String, dynamic>{};
+    final payload = payloadRaw is Map<String, dynamic>
+        ? payloadRaw
+        : (payloadRaw is Map
+            ? Map<String, dynamic>.from(payloadRaw)
+            : const <String, dynamic>{});
 
     // Записи чужих комнат к нам не применяем — они не для этого устройства.
     if (!await _belongsToMyRoom(table, payload)) return;

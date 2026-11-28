@@ -59,6 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'Семья',
     'Заметки',
     'Настройки',
+    'Чат',
   ];
 
   @override
@@ -531,9 +532,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.home_outlined),
             title: const Text('Первый экран при запуске'),
-            subtitle: Text(_screenNames[_startScreen.clamp(0, 5)]),
+            subtitle: Text(_screenNames[_startScreen.clamp(0, 6)]),
             trailing: DropdownButton<int>(
-              value: _startScreen.clamp(0, 5),
+              value: _startScreen.clamp(0, 6),
               underline: const SizedBox.shrink(),
               items: List.generate(_screenNames.length, (i) {
                 return DropdownMenuItem<int>(
