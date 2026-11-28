@@ -26,16 +26,55 @@ class _FamilyScreenState extends State<FamilyScreen> {
 
   static const List<String> _relations = [
     'Я',
+    // Супруги
     'Муж',
     'Жена',
+    'Супруг(а)',
+    // Дети
     'Сын',
     'Дочь',
+    // Родители
     'Отец',
     'Мать',
+    // Братья и сёстры
     'Брат',
     'Сестра',
-    'Бабушка',
+    // Старшее поколение
     'Дедушка',
+    'Бабушка',
+    'Прадедушка',
+    'Прабабушка',
+    // Дяди и тёти
+    'Дядя',
+    'Тётя',
+    // Племянники
+    'Племянник',
+    'Племянница',
+    // Двоюродные
+    'Двоюродный брат',
+    'Двоюродная сестра',
+    'Двоюродный дядя',
+    'Двоюродная тётя',
+    // Троюродные
+    'Троюродный брат',
+    'Троюродная сестра',
+    // Внуки
+    'Внук',
+    'Внучка',
+    'Правнук',
+    'Правнучка',
+    // Свойственники
+    'Тесть',
+    'Тёща',
+    'Свёкор',
+    'Свекровь',
+    'Зять',
+    'Невестка',
+    'Шурин',
+    'Свояк',
+    // Остальные
+    'Друг',
+    'Коллега',
   ];
 
   static const List<String> _months = [
@@ -535,72 +574,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       }
                     },
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Дата рождения',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: DropdownButtonFormField<int>(
-                          value: selectedDay,
-                          decoration: const InputDecoration(
-                            labelText: 'День',
-                            border: border,
-                          ),
-                          items: List.generate(31, (i) => i + 1)
-                              .map((d) => DropdownMenuItem(
-                                    value: d,
-                                    child: Text('$d'),
-                                  ))
-                              .toList(),
-                          onChanged: (value) =>
-                              setDialogState(() => selectedDay = value),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 3,
-                        child: DropdownButtonFormField<int>(
-                          value: selectedMonth,
-                          decoration: const InputDecoration(
-                            labelText: 'Месяц',
-                            border: border,
-                          ),
-                          items: List.generate(12, (i) => i + 1)
-                              .map((m) => DropdownMenuItem(
-                                    value: m,
-                                    child: Text(_months[m - 1]),
-                                  ))
-                              .toList(),
-                          onChanged: (value) =>
-                              setDialogState(() => selectedMonth = value),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: DropdownButtonFormField<int>(
-                          value: selectedYear,
-                          decoration: const InputDecoration(
-                            labelText: 'Год',
-                            border: border,
-                          ),
-                          items: List.generate(100, (i) => DateTime.now().year - i)
-                              .map((y) => DropdownMenuItem(
-                                    value: y,
-                                    child: Text('$y'),
-                                  ))
-                              .toList(),
-                          onChanged: (value) =>
-                              setDialogState(() => selectedYear = value),
-                        ),
-                      ),
-                    ],
-                  ),
+
+                  // Связи подняты выше даты рождения — так их видно сразу,
+                  // не прокручивая диалог под выпадающий список.
                   const SizedBox(height: 16),
                   const Text(
                     'Связи в древе',
@@ -695,6 +671,72 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         style: TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                     ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Дата рождения',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButtonFormField<int>(
+                          value: selectedDay,
+                          decoration: const InputDecoration(
+                            labelText: 'День',
+                            border: border,
+                          ),
+                          items: List.generate(31, (i) => i + 1)
+                              .map((d) => DropdownMenuItem(
+                                    value: d,
+                                    child: Text('$d'),
+                                  ))
+                              .toList(),
+                          onChanged: (value) =>
+                              setDialogState(() => selectedDay = value),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 3,
+                        child: DropdownButtonFormField<int>(
+                          value: selectedMonth,
+                          decoration: const InputDecoration(
+                            labelText: 'Месяц',
+                            border: border,
+                          ),
+                          items: List.generate(12, (i) => i + 1)
+                              .map((m) => DropdownMenuItem(
+                                    value: m,
+                                    child: Text(_months[m - 1]),
+                                  ))
+                              .toList(),
+                          onChanged: (value) =>
+                              setDialogState(() => selectedMonth = value),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButtonFormField<int>(
+                          value: selectedYear,
+                          decoration: const InputDecoration(
+                            labelText: 'Год',
+                            border: border,
+                          ),
+                          items: List.generate(100, (i) => DateTime.now().year - i)
+                              .map((y) => DropdownMenuItem(
+                                    value: y,
+                                    child: Text('$y'),
+                                  ))
+                              .toList(),
+                          onChanged: (value) =>
+                              setDialogState(() => selectedYear = value),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),

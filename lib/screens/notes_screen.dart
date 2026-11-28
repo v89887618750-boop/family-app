@@ -21,7 +21,21 @@ class _NotesScreenState extends State<NotesScreen> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
+  /// Выбранная цветная категория (null — показываем все).
+  String? _activeCategory;
+
   static const List<String> _categories = ['Рецепт', 'Идея', 'Список', 'Памятка'];
+
+  /// У каждой категории свой цвет по умолчанию — так проще искать глазами.
+  static const Map<String, Color> _categoryColors = <String, Color>{
+    'Рецепт': Color(0xFFBBDEFB), // синий
+    'Идея': Color(0xFFC8E6C9), // зелёный
+    'Список': Color(0xFFFFE0B2), // оранжевый
+    'Памятка': Color(0xFFF8BBD0), // розовый
+  };
+
+  static Color colorForCategory(String category) =>
+      _categoryColors[category] ?? const Color(0xFFFFF9C4);
 
   @override
   void initState() {
@@ -52,7 +66,7 @@ class _NotesScreenState extends State<NotesScreen> {
   Color _noteColor(Map<String, dynamic> note) {
     final value = note['color'];
     if (value is int) return Color(value);
-    return Colors.yellow.shade100;
+    return colorForCategory(_text(note, 'category'));
   }
 
   Future<void> _loadNotes() async {
@@ -61,29 +75,50 @@ class _NotesScreenState extends State<NotesScreen> {
     if (!mounted) return;
     setState(() {
       _allNotes = maps;
-      _filteredNotes = _filterByQuery(maps, _searchQuery);
+      _filteredNotes = _applyFilters(maps, _searchQuery, _activeCategory);
     });
   }
 
-  List<Map<String, dynamic>> _filterByQuery(
+  /// Фильтр по цветной категории и по тексту поиска одновременно.
+  List<Map<String, dynamic>> _applyFilters(
     List<Map<String, dynamic>> notes,
     String query,
+    String? category,
   ) {
-    final q = query.trim().toLowerCase();
-    if (q.isEmpty) return notes;
+    var result = notes;
 
-    return notes.where((note) {
+    if (category != null) {
+      result = result
+          .where((note) =>
+              _text(note, 'category').toLowerCase() == category.toLowerCase())
+          .toList();
+    }
+
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return result;
+
+    return result.where((note) {
       final title = _text(note, 'title').toLowerCase();
       final content = _text(note, 'content').toLowerCase();
-      final category = _text(note, 'category').toLowerCase();
-      return title.contains(q) || content.contains(q) || category.contains(q);
+      final noteCategory = _text(note, 'category').toLowerCase();
+      return title.contains(q) ||
+          content.contains(q) ||
+          noteCategory.contains(q);
     }).toList();
   }
 
   void _onSearchChanged(String query) {
     setState(() {
       _searchQuery = query;
-      _filteredNotes = _filterByQuery(_allNotes, query);
+      _filteredNotes = _applyFilters(_allNotes, query, _activeCategory);
+    });
+  }
+
+  /// Тап по цветной кнопке: повторный тап по той же — снять фильтр.
+  void _onCategoryChip(String category) {
+    setState(() {
+      _activeCategory = _activeCategory == category ? null : category;
+      _filteredNotes = _applyFilters(_allNotes, _searchQuery, _activeCategory);
     });
   }
 
@@ -102,16 +137,19 @@ class _NotesScreenState extends State<NotesScreen> {
         ? savedCategory
         : _categories.first;
 
-    Color selectedColor =
-        note == null ? Colors.yellow.shade100 : _noteColor(note);
+    Color selectedColor = note == null
+        ? colorForCategory(selectedCategory)
+        : _noteColor(note);
     String? photoPath = note == null ? null : note['photo_path'] as String?;
 
+    // Палитра: сначала цвета категорий (по умолчанию), затем дополнительные.
     final colors = <Color>[
+      colorForCategory('Рецепт'),
+      colorForCategory('Идея'),
+      colorForCategory('Список'),
+      colorForCategory('Памятка'),
       Colors.yellow.shade100,
-      Colors.green.shade100,
-      Colors.blue.shade100,
-      Colors.pink.shade100,
-      Colors.orange.shade100,
+      Colors.purple.shade100,
     ];
 
     if (!mounted) return;
@@ -167,7 +205,11 @@ class _NotesScreenState extends State<NotesScreen> {
                         .toList(),
                     onChanged: (value) {
                       if (value != null) {
-                        setDialogState(() => selectedCategory = value);
+                        setDialogState(() {
+                          selectedCategory = value;
+                          // цвет заметки подставляется по категории
+                          selectedColor = colorForCategory(value);
+                        });
                       }
                     },
                   ),
@@ -377,31 +419,63 @@ class _NotesScreenState extends State<NotesScreen> {
       appBar: AppBar(
         title: const Text('Семейный блокнот'),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(60),
-          child: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: TextField(
-              controller: _searchController,
-              onChanged: _onSearchChanged,
-              decoration: InputDecoration(
-                hintText: 'Поиск по заметкам...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Theme.of(context).cardColor,
-                contentPadding: EdgeInsets.zero,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(30),
-                  borderSide: BorderSide.none,
+          preferredSize: const Size.fromHeight(118),
+          child: Column(
+            children: [
+              // Цветные кнопки категорий: тап — фильтр, повторный тап — сброс
+              SizedBox(
+                height: 46,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  children: _categories.map((category) {
+                    final isActive = _activeCategory == category;
+                    final color = colorForCategory(category);
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        selected: isActive,
+                        label: Text(category),
+                        avatar: CircleAvatar(backgroundColor: color),
+                        selectedColor: color,
+                        checkmarkColor: Colors.black87,
+                        labelStyle: TextStyle(
+                          fontWeight:
+                              isActive ? FontWeight.bold : FontWeight.normal,
+                          color: Colors.black87,
+                        ),
+                        onSelected: (_) => _onCategoryChip(category),
+                      ),
+                    );
+                  }).toList(),
                 ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                  decoration: InputDecoration(
+                    hintText: 'Поиск по заметкам...',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: Theme.of(context).cardColor,
+                    contentPadding: EdgeInsets.zero,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(30),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
       body: _filteredNotes.isEmpty
           ? Center(
               child: Text(
-                _searchQuery.isEmpty
+                _searchQuery.isEmpty && _activeCategory == null
                     ? 'Заметок пока нет. Нажмите +, чтобы создать!'
                     : 'Ничего не найдено',
                 textAlign: TextAlign.center,

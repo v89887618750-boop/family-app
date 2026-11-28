@@ -3,8 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
+import '../utils/app_events.dart';
 import '../utils/person_utils.dart';
 import 'gifts_screen.dart';
+
+/// Кем приходится новый человек тому, чей узел нажали.
+enum _RelativeKind { child, spouse, parent }
 
 /// Фамильное древо: узлы-родственники раскладываются по поколениям,
 /// связи рисуются через CustomPaint, зум и сдвиг — InteractiveViewer.
@@ -352,11 +356,331 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                   );
                 },
               ),
+              const SizedBox(height: 12),
+              const Divider(),
+              const Text(
+                'Добавить родственника',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                alignment: WrapAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.child_care, size: 18),
+                    label: const Text('Ребёнка'),
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _addRelative(person, _RelativeKind.child);
+                    },
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.favorite_border, size: 18),
+                    label: const Text('Супруга(у)'),
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _addRelative(person, _RelativeKind.spouse);
+                    },
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.escalator_up, size: 18),
+                    label: const Text('Родителя'),
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _addRelative(person, _RelativeKind.parent);
+                    },
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// Диалог добавления родственника из древа: сразу с правильной связью.
+  Future<void> _addRelative(_TreePerson anchor, _RelativeKind kind) async {
+    final surnameController = TextEditingController();
+    final nameController = TextEditingController();
+
+    final List<String> relationOptions;
+    String relation;
+    switch (kind) {
+      case _RelativeKind.child:
+        relationOptions = <String>['Сын', 'Дочь'];
+        relation = 'Сын';
+        break;
+      case _RelativeKind.spouse:
+        relationOptions = <String>['Муж', 'Жена'];
+        relation = 'Жена';
+        break;
+      case _RelativeKind.parent:
+        relationOptions = <String>['Отец', 'Мать'];
+        relation = 'Отец';
+        break;
+    }
+
+    int? day;
+    int? month;
+    int? year;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          const border = OutlineInputBorder();
+
+          return AlertDialog(
+            title: Text('Добавить ${_kindTitle(kind)} для ${shortName(anchor.fullName)}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: surnameController,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            labelText: 'Фамилия',
+                            border: border,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: nameController,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            labelText: 'Имя',
+                            border: border,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: relation,
+                    decoration: const InputDecoration(
+                      labelText: 'Родство',
+                      border: border,
+                    ),
+                    items: relationOptions
+                        .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => relation = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Дата рождения (можно пропустить)',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButtonFormField<int>(
+                          value: day,
+                          decoration: const InputDecoration(
+                            labelText: 'День',
+                            border: border,
+                          ),
+                          items: List.generate(31, (i) => i + 1)
+                              .map((d) => DropdownMenuItem(
+                                    value: d,
+                                    child: Text('$d'),
+                                  ))
+                              .toList(),
+                          onChanged: (value) =>
+                              setDialogState(() => day = value),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 3,
+                        child: DropdownButtonFormField<int>(
+                          value: month,
+                          decoration: const InputDecoration(
+                            labelText: 'Месяц',
+                            border: border,
+                          ),
+                          items: List.generate(12, (i) => i + 1)
+                              .map((m) => DropdownMenuItem(
+                                    value: m,
+                                    child: Text('$m'),
+                                  ))
+                              .toList(),
+                          onChanged: (value) =>
+                              setDialogState(() => month = value),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButtonFormField<int>(
+                          value: year,
+                          decoration: const InputDecoration(
+                            labelText: 'Год',
+                            border: border,
+                          ),
+                          items: List.generate(
+                            100,
+                            (i) => DateTime.now().year - i,
+                          )
+                              .map((y) => DropdownMenuItem(
+                                    value: y,
+                                    child: Text('$y'),
+                                  ))
+                              .toList(),
+                          onChanged: (value) =>
+                              setDialogState(() => year = value),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Отмена'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Добавить'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (saved != true) return;
+
+    final surname = surnameController.text.trim();
+    final name = nameController.text.trim();
+    if (surname.isEmpty && name.isEmpty) return;
+
+    final fullName = [surname, name].where((p) => p.isNotEmpty).join(' ');
+    String? dateStr;
+    if (day != null && month != null && year != null) {
+      dateStr = storageDate(DateTime(year!, month!, day!));
+    }
+
+    try {
+      final db = await DatabaseHelper.instance.database;
+
+      int? birthdayId;
+      if (dateStr != null) {
+        birthdayId = await db.insert('birthdays', {
+          'name': fullName,
+          'date': dateStr,
+          'category': 'Семья',
+          'remind_days': 1,
+        });
+      }
+
+      final newId = await db.insert('family_members', {
+        'name': fullName,
+        'relation': relation,
+        'birthday_id': birthdayId,
+      });
+
+      await _linkRelative(db, anchor, newId, kind, relation);
+
+      AppEvents.dataChanged();
+      await _loadTree();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка добавления: $e')),
+        );
+      }
+    }
+  }
+
+  /// Записывает связи между новым человеком и тем, чей узел нажали.
+  Future<void> _linkRelative(
+    Database db,
+    _TreePerson anchor,
+    int newId,
+    _RelativeKind kind,
+    String newRelation,
+  ) async {
+    switch (kind) {
+      case _RelativeKind.child:
+        // Новый человек — ребёнок: у него есть родитель (этот узел),
+        // а если у узла есть супруг(а) — и второй родитель.
+        final parentType =
+            genderOfRelation(anchor.relation) == 'f' ? 'mother' : 'father';
+        await db.insert('relations', {
+          'a_id': anchor.id,
+          'b_id': newId,
+          'type': parentType,
+        });
+
+        final spouses = await db.query(
+          'relations',
+          where: "type = 'spouse' AND (a_id = ? OR b_id = ?)",
+          whereArgs: [anchor.id, anchor.id],
+        );
+        if (spouses.isNotEmpty) {
+          final row = spouses.first;
+          final aId = row['a_id'] as int?;
+          final bId = row['b_id'] as int?;
+          final spouseId = aId == anchor.id ? bId : aId;
+          if (spouseId != null && spouseId != anchor.id) {
+            final otherType = parentType == 'father' ? 'mother' : 'father';
+            await db.insert('relations', {
+              'a_id': spouseId,
+              'b_id': newId,
+              'type': otherType,
+            });
+          }
+        }
+        break;
+
+      case _RelativeKind.spouse:
+        await db.insert('relations', {
+          'a_id': anchor.id,
+          'b_id': newId,
+          'type': 'spouse',
+        });
+        break;
+
+      case _RelativeKind.parent:
+        final parentType = newRelation == 'Мать' ? 'mother' : 'father';
+        await db.insert('relations', {
+          'a_id': newId,
+          'b_id': anchor.id,
+          'type': parentType,
+        });
+        break;
+    }
+  }
+
+  static String _kindTitle(_RelativeKind kind) {
+    switch (kind) {
+      case _RelativeKind.child:
+        return 'ребёнка';
+      case _RelativeKind.spouse:
+        return 'супруга(у)';
+      case _RelativeKind.parent:
+        return 'родителя';
+    }
   }
 
   Widget _buildNode(_TreePerson person) {

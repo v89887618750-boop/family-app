@@ -155,6 +155,58 @@ String shortName(String? fullName) {
   return parsed['surname'] ?? '';
 }
 
+/// Родство, которое считается «мужским» — нужно, чтобы при добавлении
+/// ребёнка из древа правильно записать его в «отца» или в «мать».
+const Set<String> maleRelations = <String>{
+  'Я',
+  'Муж',
+  'Сын',
+  'Отец',
+  'Брат',
+  'Дедушка',
+  'Прадедушка',
+  'Дядя',
+  'Племянник',
+  'Двоюродный брат',
+  'Двоюродный дядя',
+  'Троюродный брат',
+  'Внук',
+  'Правнук',
+  'Тесть',
+  'Свёкор',
+  'Зять',
+  'Шурин',
+  'Свояк',
+};
+
+/// Родство, которое считается «женским».
+const Set<String> femaleRelations = <String>{
+  'Жена',
+  'Дочь',
+  'Мать',
+  'Сестра',
+  'Бабушка',
+  'Прабабушка',
+  'Тётя',
+  'Племянница',
+  'Двоюродная сестра',
+  'Двоюродная тётя',
+  'Троюродная сестра',
+  'Внучка',
+  'Правнучка',
+  'Тёща',
+  'Свекровь',
+  'Невестка',
+};
+
+/// Пол по родству: 'm', 'f' или null, если понять нельзя.
+String? genderOfRelation(String? relation) {
+  if (relation == null) return null;
+  if (maleRelations.contains(relation)) return 'm';
+  if (femaleRelations.contains(relation)) return 'f';
+  return null;
+}
+
 /// Короткая подпись для выпадающих списков: «Анна (Жена)».
 String memberLabel(String? fullName, String relation) {
   final name = shortName(fullName);
