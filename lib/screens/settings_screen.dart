@@ -8,6 +8,7 @@ import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../utils/build_info.dart';
 import '../utils/startup_log.dart';
+import 'backup_screen.dart';
 import 'profile_screen.dart';
 import 'sync_screen.dart';
 
@@ -618,6 +619,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const SyncScreen()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.backup, color: Colors.teal),
+            title: const Text('Резервная копия'),
+            subtitle: const Text('Сохранить все данные в файл или восстановить'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const BackupScreen()),
               );
             },
           ),

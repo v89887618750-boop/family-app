@@ -28,6 +28,9 @@ dependencies:
   http: ^1.2.0
   # Чистый Dart (без нативных плагинов): отпечаток адреса для диагностики.
   crypto: ^3.0.3
+  # Резервная копия: путь во временной папке и «поделиться» файлом.
+  path_provider: ^2.1.4
+  share_plus: ^10.1.0
 
 dev_dependencies:
   flutter_test:
