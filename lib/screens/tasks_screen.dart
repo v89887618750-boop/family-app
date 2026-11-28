@@ -4,6 +4,7 @@ import 'package:confetti/confetti.dart';
 import '../db/database_helper.dart';
 import '../models/task.dart';
 import '../sync/sync_db.dart';
+import '../utils/app_events.dart';
 import '../widgets/item_tile.dart';
 import 'add_edit_screen.dart';
 import 'meter_stats_screen.dart';
@@ -26,14 +27,20 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     super.initState(); 
     _tabController = TabController(length: 4, vsync: this); 
     _confettiController = ConfettiController(duration: const Duration(seconds: 2)); 
+    AppEvents.dataVersion.addListener(_onDataChanged);
     _loadData();
   }
 
   @override
   void dispose() {
+    AppEvents.dataVersion.removeListener(_onDataChanged);
     _tabController.dispose();
     _confettiController.dispose();
     super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (mounted) _loadData();
   }
 
   Future<void> _loadData() async {

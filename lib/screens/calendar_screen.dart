@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 import '../db/database_helper.dart';
+import '../models/task.dart';
+import '../utils/app_events.dart';
+import '../utils/person_utils.dart';
+import 'add_edit_screen.dart';
+import 'gifts_screen.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -15,16 +20,116 @@ class _CalendarScreenState extends State<CalendarScreen> {
   List<Map<String, dynamic>> _birthdays = [];
 
   @override
-  void initState() { super.initState(); _loadData(); }
+  void initState() {
+    super.initState();
+    AppEvents.dataVersion.addListener(_onDataChanged);
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    AppEvents.dataVersion.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (mounted) _loadData();
+  }
 
   Future<void> _loadData() async {
     final db = await DatabaseHelper.instance.database;
     final tasks = await db.query('tasks');
     final bdays = await db.query('birthdays');
+    if (!mounted) return;
     setState(() {
       _tasks = tasks;
       _birthdays = bdays;
     });
+  }
+
+  /// Открыть карточку дня рождения: данные и переход в Wishlist.
+  void _openBirthday(Map<String, dynamic> row) {
+    final name = (row['name'] as String?) ?? '';
+    final date = (row['date'] as String?) ?? '';
+    final birthDate = parseFlexibleDate(date);
+    final age = ageText(date);
+    final next = nextBirthdayText(date);
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                birthDate == null
+                    ? date
+                    : '🎂 ${formatShortDate(birthDate)}${age.isEmpty ? '' : ' • $age'}',
+                textAlign: TextAlign.center,
+              ),
+              if (next.isNotEmpty)
+                Text(
+                  next,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: Colors.teal),
+                ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.card_giftcard),
+                label: const Text('Открыть Wishlist'),
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => GiftsScreen(filterForWhom: name),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Открыть дело из календаря в редакторе.
+  Future<void> _openTask(Map<String, dynamic> row) async {
+    final db = await DatabaseHelper.instance.database;
+    final catMaps = await db.query('categories', orderBy: 'name ASC');
+    final categories = catMaps.map((e) => e['name'] as String).toList();
+    if (categories.isEmpty) categories.add('Общее');
+
+    if (!mounted) return;
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AddEditScreen(
+          type: 'task',
+          item: Task.fromMap(row),
+          categories: categories,
+        ),
+      ),
+    );
+    if (result == true) {
+      await _loadData();
+    }
   }
 
   int _getDaysInMonth(DateTime date) {
@@ -141,7 +246,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: isSelected || isToday ? FontWeight.bold : FontWeight.normal,
-                            color: isSelected ? Colors.white : null,
+                            // В тёмной теме на светло-бирюзовом фоне белый текст
+                            // не читается, поэтому цвет задаётся явно.
+                            color: isSelected
+                                ? Colors.white
+                                : (isToday ? Colors.black87 : null),
                           ),
                         ),
                         if (hasEvents)
@@ -175,12 +284,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         leading: const Icon(Icons.cake, color: Colors.pink),
                         title: Text('День рождения: ${b['name']}'),
                         subtitle: const Text('🎂 Не забудьте поздравить!'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _openBirthday(b),
                       )),
                       // Задачи
                       ...selectedTasks.map((t) => ListTile(
                         leading: const Icon(Icons.task, color: Colors.teal),
                         title: Text(t['title']),
                         subtitle: Text('${t['category']} • ${t['periodicity']}'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _openTask(t),
                       )),
                     ],
                   ),

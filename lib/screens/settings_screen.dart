@@ -6,6 +6,7 @@ import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
 import '../utils/build_info.dart';
 import '../utils/startup_log.dart';
+import 'profile_screen.dart';
 import 'sync_screen.dart';
 
 /// Настройки приложения: тема, размер шрифта, категории.
@@ -45,6 +46,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _fontSize = prefs.getDouble('fontSize') ?? 1.0;
       _profileName = prefs.getString('my_name') ?? '';
     });
+  }
+
+  /// Открыть редактор собственного профиля (имя, дата, фото).
+  Future<void> _openProfile() async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ProfileScreen()),
+    );
+    if (result == true) {
+      await _loadPrefs();
+      await _loadCategories();
+    }
   }
 
   Future<void> _loadCategories() async {
@@ -312,20 +325,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           const Divider(),
-          if (_profileName.isNotEmpty) ...[
-            const ListTile(
-              title: Text(
-                'Профиль',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
+          const ListTile(
+            title: Text(
+              'Профиль',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
-            ListTile(
-              leading: const Icon(Icons.person, color: Colors.teal),
-              title: Text(_profileName),
-              subtitle: const Text('Владелец семейного списка'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.person, color: Colors.teal),
+            title: Text(
+              _profileName.isEmpty ? 'Профиль не заполнен' : _profileName,
             ),
-            const Divider(),
-          ],
+            subtitle: const Text('Нажмите, чтобы изменить имя, дату и фото'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openProfile,
+          ),
+          const Divider(),
           const Divider(),
           const ListTile(
             title: Text(

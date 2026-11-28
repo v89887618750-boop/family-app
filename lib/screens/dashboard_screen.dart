@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/database_helper.dart';
+import '../utils/app_events.dart';
 import 'add_edit_screen.dart';
 import 'calendar_screen.dart';
 
@@ -28,7 +29,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    AppEvents.dataVersion.addListener(_onDataChanged);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    AppEvents.dataVersion.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (mounted) _loadData();
   }
 
   Future<void> _loadData() async {
@@ -181,6 +193,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final parts = _userName.trim().split(RegExp(r'\s+'));
     final firstName = parts.length > 1 ? parts[1] : _userName;
     final hasPhoto = _userPhoto != null && File(_userPhoto!).existsSync();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       body: SafeArea(
@@ -251,15 +264,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 12),
                 ..._upcomingBirthdays.map(
                   (item) => Card(
-                    color: Colors.pink.shade50,
+                    // В тёмной теме нежно-розовый фон сливался с белым текстом,
+                    // поэтому цвет подбирается по теме, а цвет текста — явный.
+                    color: isDark
+                        ? const Color(0xFF4A2A33)
+                        : Colors.pink.shade50,
                     child: ListTile(
                       leading: const Icon(Icons.cake, color: Colors.pink),
                       title: Text(
                         item.name,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
                       ),
                       subtitle: Text(
                         '${item.formattedDate} • ${item.daysLeftText}',
+                        style: TextStyle(
+                          color: isDark ? Colors.white70 : Colors.black54,
+                        ),
                       ),
                       trailing: const Text('🎉', style: TextStyle(fontSize: 20)),
                     ),

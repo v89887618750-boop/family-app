@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
+import '../utils/app_events.dart';
 import '../utils/build_info.dart';
 import 'supabase_config.dart';
 
@@ -468,6 +469,20 @@ class SyncService {
     final pushed = await _push(db, sincePush, errors);
 
     return SyncResult(pulled: pulled, pushed: pushed, errors: errors);
+  }
+
+  /// Тихая автосинхронизация: выполняется после запуска приложения и при
+  /// возврате в него. Ошибки не показываются, ручная кнопка остаётся.
+  static Future<void> autoSync() async {
+    if (!isSignedIn) return;
+    try {
+      final result = await syncAll();
+      if (result.hadChanges) {
+        AppEvents.dataChanged();
+      }
+    } catch (_) {
+      // автосинхронизация не должна мешать работе приложения
+    }
   }
 
   /// Сбрасывает прогресс — следующий обмен пойдёт «с нуля».

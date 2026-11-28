@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
+import '../utils/app_events.dart';
 import '../utils/person_utils.dart';
 import 'family_tree_screen.dart';
 import 'gifts_screen.dart';
@@ -55,7 +56,18 @@ class _FamilyScreenState extends State<FamilyScreen> {
   @override
   void initState() {
     super.initState();
+    AppEvents.dataVersion.addListener(_onDataChanged);
     _loadMembers();
+  }
+
+  @override
+  void dispose() {
+    AppEvents.dataVersion.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (mounted) _loadMembers();
   }
 
   Future<void> _loadMembers() async {

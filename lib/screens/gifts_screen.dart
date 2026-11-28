@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../db/database_helper.dart';
 import '../models/gift.dart';
 import '../sync/sync_db.dart';
+import '../utils/app_events.dart';
 
 /// Семейный Wishlist (список желаний).
 ///
@@ -30,7 +31,18 @@ class _GiftsScreenState extends State<GiftsScreen> {
   @override
   void initState() {
     super.initState();
+    AppEvents.dataVersion.addListener(_onDataChanged);
     _loadAll();
+  }
+
+  @override
+  void dispose() {
+    AppEvents.dataVersion.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (mounted) _loadAll();
   }
 
   Future<void> _loadAll() async {

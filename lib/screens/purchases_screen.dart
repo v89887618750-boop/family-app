@@ -7,6 +7,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../db/database_helper.dart';
 import '../models/purchase.dart';
 import '../sync/sync_db.dart';
+import '../utils/app_events.dart';
 import 'add_edit_screen.dart';
 
 class PurchasesScreen extends StatefulWidget {
@@ -28,14 +29,20 @@ class _PurchasesScreenState extends State<PurchasesScreen>
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     _confettiController = ConfettiController(duration: const Duration(seconds: 2));
+    AppEvents.dataVersion.addListener(_onDataChanged);
     _loadData();
   }
 
   @override
   void dispose() {
+    AppEvents.dataVersion.removeListener(_onDataChanged);
     _tabController.dispose();
     _confettiController.dispose();
     super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (mounted) _loadData();
   }
 
   Future<void> _loadData() async {

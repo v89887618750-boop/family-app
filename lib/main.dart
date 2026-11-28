@@ -82,6 +82,11 @@ Future<void> _bootstrap() async {
             AndroidFlutterLocalNotificationsPlugin>()
         ?.requestNotificationsPermission();
   });
+
+  // Автоматическая синхронизация: если семья уже подключена к облаку,
+  // данные подтягиваются сами — кнопка «Синхронизировать» остаётся для ручного
+  // запуска. Ошибки здесь не показываются и не мешают работе.
+  await _guarded('Автосинхронизация', () => SyncService.autoSync());
 }
 
 /// Выполняет шаг инициализации, не давая ему уронить или подвесить приложение.
@@ -154,7 +159,8 @@ class FamilyListsApp extends StatefulWidget {
   State<FamilyListsApp> createState() => _FamilyListsAppState();
 }
 
-class _FamilyListsAppState extends State<FamilyListsApp> {
+class _FamilyListsAppState extends State<FamilyListsApp>
+    with WidgetsBindingObserver {
   bool _isDarkMode = false;
   double _fontSize = 1.0;
   bool _isLoading = true;
@@ -163,7 +169,22 @@ class _FamilyListsAppState extends State<FamilyListsApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadSettings();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// При возврате в приложение — тихо подтягиваем изменения из облака.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(SyncService.autoSync());
+    }
   }
 
   Future<void> _loadSettings() async {

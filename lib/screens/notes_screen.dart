@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
+import '../utils/app_events.dart';
 
 /// Семейный блокнот: цветные заметки с поиском, категорией и фото.
 class NotesScreen extends StatefulWidget {
@@ -25,13 +26,19 @@ class _NotesScreenState extends State<NotesScreen> {
   @override
   void initState() {
     super.initState();
+    AppEvents.dataVersion.addListener(_onDataChanged);
     _loadNotes();
   }
 
   @override
   void dispose() {
+    AppEvents.dataVersion.removeListener(_onDataChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onDataChanged() {
+    if (mounted) _loadNotes();
   }
 
   // --- Безопасные геттеры: в базе любое поле может оказаться NULL ---
@@ -312,9 +319,12 @@ class _NotesScreenState extends State<NotesScreen> {
                   children: [
                     Text(
                       _text(note, 'title'),
+                      // фон заметки всегда пастельный (светлый), поэтому текст
+                      // делаем тёмным — иначе в тёмной теме он был белым на белом
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
+                        color: Colors.black87,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -333,14 +343,20 @@ class _NotesScreenState extends State<NotesScreen> {
                         _text(note, 'category').isEmpty
                             ? 'Разное'
                             : _text(note, 'category'),
-                        style: const TextStyle(fontSize: 10),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Colors.black87,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 8),
                     Flexible(
                       child: Text(
                         _text(note, 'content'),
-                        style: const TextStyle(fontSize: 13),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.black87,
+                        ),
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                       ),
