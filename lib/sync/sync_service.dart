@@ -886,7 +886,9 @@ class SyncService {
     if (local == null) {
       values['sync_id'] = syncId;
       values['updated_at'] = timestamp > 0 ? timestamp : 1;
-      await db.insert(table, values);
+      // REPLACE, а не INSERT: у категорий уникально имя, у связей —
+      // тройка «кто-кому-тип». Иначе приезд из облака падал бы на конфликте.
+      await db.insert(table, values, conflictAlgorithm: ConflictAlgorithm.replace);
       return;
     }
 

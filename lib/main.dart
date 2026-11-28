@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -76,12 +75,8 @@ Future<void> _bootstrap() async {
 
   await _guarded('Уведомления', () async {
     await NotificationService.init();
-
-    final notificationsPlugin = FlutterLocalNotificationsPlugin();
-    await notificationsPlugin
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+    // Разрешение спрашиваем не при запуске (это подвешивало старт),
+    // а в момент первой установки напоминания.
   });
 
   // Автоматическая синхронизация: если семья уже подключена к облаку,

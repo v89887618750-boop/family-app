@@ -114,6 +114,21 @@ class NotificationService {
     await _plugin.cancel(id);
   }
 
+  /// Разрешение на уведомления (Android 13+) запрашиваем в момент,
+  /// когда оно реально нужно — при установке первого напоминания.
+  /// В запуске приложения этого делать нельзя: системный диалог
+  /// подвешивал старт на 12 секунд.
+  static Future<void> ensurePermission() async {
+    try {
+      await _plugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+    } catch (e) {
+      debugPrint('Разрешение на уведомления не получено: $e');
+    }
+  }
+
   static Future<void> cancelAll() async {
     await _plugin.cancelAll();
   }

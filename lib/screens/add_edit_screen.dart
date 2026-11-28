@@ -296,6 +296,7 @@ class _AddEditScreenState extends State<AddEditScreen> {
 
       if (!scheduled.isAfter(DateTime.now())) return;
 
+      await NotificationService.ensurePermission();
       await NotificationService.scheduleNotification(
         id: taskId,
         title: 'Напоминание: $title',
