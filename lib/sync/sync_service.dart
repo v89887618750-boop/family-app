@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -92,6 +94,8 @@ class SyncService {
       'author_sync_id',
       'text',
       'created_at',
+      'kind',
+      'photo_url',
     ],
     'birthdays': <String>[
       'name',
@@ -99,6 +103,7 @@ class SyncService {
       'category',
       'remind_days',
       'photo_path',
+      'death_date',
     ],
     'gifts': <String>[
       'title',
@@ -404,6 +409,59 @@ class SyncService {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
+  }
+
+  /// Загружает файл (фото, гифку) в публичный bucket «chat» Supabase
+  /// Storage и возвращает ссылку вида .../object/public/chat/xxx.jpg.
+  ///
+  /// Возвращает null, если не настроено облако или bucket ещё не создан —
+  /// тогда сообщение останется с локальной копией картинки.
+  static Future<String?> uploadChatFile(
+    File file, {
+    String? contentType,
+  }) async {
+    if (!isConfigured || (_accessToken ?? '').isEmpty) return null;
+
+    final base = effectiveUrl;
+    final extension = p.extension(file.path);
+    final name = 'chat/${DateTime.now().millisecondsSinceEpoch}-'
+        '${file.path.hashCode.abs()}$extension';
+
+    try {
+      final bytes = await file.readAsBytes();
+      final response = await http
+          .post(
+            Uri.parse('$base/storage/v1/object/$name'),
+            headers: <String, String>{
+              'apikey': effectiveAnonKey,
+              'Authorization': 'Bearer ${_accessToken ?? ''}',
+              'Content-Type': contentType ?? _contentTypeFor(extension),
+              'x-upsert': 'true',
+            },
+            body: bytes,
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        return null;
+      }
+      return '$base/storage/v1/object/public/$name';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _contentTypeFor(String extension) {
+    switch (extension.toLowerCase()) {
+      case '.png':
+        return 'image/png';
+      case '.gif':
+        return 'image/gif';
+      case '.webp':
+        return 'image/webp';
+      default:
+        return 'image/jpeg';
+    }
   }
 
   static void _applyAuthResponse(

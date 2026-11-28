@@ -117,7 +117,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
   Future<void> _loadMembers() async {
     final db = await DatabaseHelper.instance.database;
     final maps = await db.rawQuery('''
-      SELECT fm.*, b.date AS bday_date
+      SELECT fm.*, b.date AS bday_date, b.death_date AS death_date
       FROM family_members fm
       LEFT JOIN birthdays b ON fm.birthday_id = b.id
       ORDER BY fm.id ASC
@@ -311,6 +311,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     final age = _ageText(bdayDate);
     final nextBirthday = _nextBirthdayText(bdayDate);
     final birthDate = _parseDate(bdayDate);
+    final deathDate = _parseDate(member['death_date'] as String?);
     final shortName = _splitFullName(fullName)['name'] ?? '';
 
     // Связи для древа (отец, мать, супруг, дети).
@@ -382,15 +383,28 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     style: const TextStyle(fontSize: 16, color: Colors.grey),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    nextBirthday,
-                    style: const TextStyle(fontSize: 13, color: Colors.teal),
-                  ),
+                  if (deathDate == null)
+                    Text(
+                      nextBirthday,
+                      style: const TextStyle(fontSize: 13, color: Colors.teal),
+                    ),
                 ] else
                   const Text(
                     'Дата рождения не указана',
                     style: TextStyle(color: Colors.grey),
                   ),
+                if (deathDate != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    lifespanText(bdayDate, member['death_date'] as String?),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.brown,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
                 if (relationLines.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   ...relationLines.map(
@@ -479,6 +493,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
     int? selectedDay = existingBirthDate?.day;
     int? selectedMonth = existingBirthDate?.month;
     int? selectedYear = existingBirthDate?.year;
+
+    // Дата смерти: если указана — человек помечается в древе как ушедший.
+    DateTime? deathDate =
+        _parseDate(member == null ? null : _asString(member['death_date']));
 
     // Связи для древа: список кандидатов и текущие значения.
     final int? currentMemberId = member == null ? null : member['id'] as int?;
@@ -824,6 +842,47 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 16),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.airline_seat_flat_outlined),
+                    title: const Text('Дата смерти'),
+                    subtitle: Text(
+                      deathDate == null
+                          ? 'Не указана — человек в древе как живой'
+                          : '† ${_formatDate(deathDate!)}',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (deathDate != null)
+                          IconButton(
+                            tooltip: 'Убрать дату',
+                            icon: const Icon(Icons.clear, color: Colors.grey),
+                            onPressed: () =>
+                                setDialogState(() => deathDate = null),
+                          ),
+                        IconButton(
+                          tooltip: 'Выбрать дату',
+                          icon: const Icon(Icons.event, color: Colors.teal),
+                          onPressed: () async {
+                            final now = DateTime.now();
+                            final initial = deathDate ??
+                                DateTime(now.year - 1, now.month, now.day);
+                            final picked = await showDatePicker(
+                              context: dialogContext,
+                              initialDate: initial,
+                              firstDate: DateTime(1800),
+                              lastDate: now,
+                            );
+                            if (picked != null) {
+                              setDialogState(() => deathDate = picked);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -896,23 +955,30 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         ? null
                         : member['birthday_id'] as int?;
 
-                    if (storageDate != null) {
+                    final deathStorage =
+                        deathDate == null ? null : _storageDate(deathDate);
+                    final currentDate =
+                        _asString(member == null ? null : member['bday_date']);
+
+                    if (storageDate != null || deathStorage != null) {
                       if (birthdayId == null) {
                         birthdayId = await db.insert('birthdays', {
                           'name': fullName,
-                          'date': storageDate,
+                          'date': storageDate ?? '',
                           'category': relation,
                           'remind_days': 1,
                           'photo_path': photoPath,
+                          'death_date': deathStorage,
                         });
                       } else {
                         await db.update(
                           'birthdays',
                           {
                             'name': fullName,
-                            'date': storageDate,
+                            'date': storageDate ?? currentDate ?? '',
                             'category': relation,
                             'photo_path': photoPath,
+                            'death_date': deathStorage,
                           },
                           where: 'id = ?',
                           whereArgs: [birthdayId],
@@ -1311,6 +1377,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     final bdayDate = member['bday_date'] as String?;
     final age = _ageText(bdayDate);
     final birthDate = _parseDate(bdayDate);
+    final deathDate = _parseDate(member['death_date'] as String?);
     final shortName = _splitFullName(name)['name'] ?? '';
     final hasPhoto = photoPath != null && File(photoPath).existsSync();
 
@@ -1358,15 +1425,28 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
+                    color: deathDate != null ? Colors.grey : null,
                   ),
                 ),
                 Text(
                   relation,
                   style: const TextStyle(color: Colors.grey, fontSize: 12),
                 ),
+                if (deathDate != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      lifespanText(bdayDate, member['death_date'] as String?),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.brown,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 4),
                 if (birthDate != null) ...[
                   Text(

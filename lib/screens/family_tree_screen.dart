@@ -32,6 +32,7 @@ class _TreePerson {
     required this.relation,
     required this.photoPath,
     required this.birthDate,
+    this.deathDate,
   });
 
   final int id;
@@ -39,6 +40,11 @@ class _TreePerson {
   final String relation;
   final String? photoPath;
   final String? birthDate;
+
+  /// Дата смерти: если заполнена — человек в древе помечается как ушедший.
+  final String? deathDate;
+
+  bool get isDeceased => deathDate != null && deathDate!.isNotEmpty;
 
   int generation = 0;
 }
@@ -96,7 +102,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
 
     final db = await DatabaseHelper.instance.database;
     final memberRows = await db.rawQuery('''
-      SELECT fm.*, b.date AS bday_date
+      SELECT fm.*, b.date AS bday_date, b.death_date AS death_date
       FROM family_members fm
       LEFT JOIN birthdays b ON fm.birthday_id = b.id
       ORDER BY fm.id ASC
@@ -127,6 +133,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         relation: (row['relation'] as String?) ?? '',
         photoPath: row['photo_path'] as String?,
         birthDate: row['bday_date'] as String?,
+        deathDate: row['death_date'] as String?,
       );
       persons.add(person);
       byId[id] = person;
@@ -283,6 +290,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final birthDate = parseFlexibleDate(person.birthDate);
     final age = ageText(person.birthDate);
     final nextBirthday = nextBirthdayText(person.birthDate);
+    final memorial = lifespanText(person.birthDate, person.deathDate);
 
     showModalBottomSheet(
       context: context,
@@ -316,9 +324,10 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               Text(
                 person.fullName,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
+                  color: person.isDeceased ? Colors.grey.shade700 : null,
                 ),
               ),
               const SizedBox(height: 4),
@@ -335,16 +344,27 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                   '🎂 ${formatShortDate(birthDate)}',
                   style: const TextStyle(fontSize: 15),
                 ),
-                if (age.isNotEmpty)
+                if (person.isDeceased && memorial.isNotEmpty)
                   Text(
-                    'Возраст: $age',
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                if (nextBirthday.isNotEmpty)
-                  Text(
-                    nextBirthday,
-                    style: const TextStyle(fontSize: 12, color: Colors.teal),
-                  ),
+                    memorial,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.brown,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
+                else ...[
+                  if (age.isNotEmpty)
+                    Text(
+                      'Возраст: $age',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
+                  if (nextBirthday.isNotEmpty)
+                    Text(
+                      nextBirthday,
+                      style: const TextStyle(fontSize: 12, color: Colors.teal),
+                    ),
+                ],
               ],
               const SizedBox(height: 16),
               ElevatedButton.icon(
@@ -720,11 +740,23 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final hasPhoto =
         person.photoPath != null && File(person.photoPath!).existsSync();
 
+    // Ушедшие люди показываются приглушённо, с крестом и без возраста.
+    final deceased = person.isDeceased;
+    final birthYear = parseFlexibleDate(person.birthDate)?.year;
+    final deathYear = parseFlexibleDate(person.deathDate)?.year;
+
     return GestureDetector(
       onTap: () => _showPersonSheet(person),
       child: Card(
         clipBehavior: Clip.antiAlias,
-        elevation: 2,
+        elevation: deceased ? 0 : 2,
+        color: deceased ? Colors.grey.shade200 : null,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: deceased
+              ? BorderSide(color: Colors.grey.shade400, width: 1)
+              : BorderSide.none,
+        ),
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Column(
@@ -738,23 +770,25 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               else
                 CircleAvatar(
                   radius: 18,
-                  backgroundColor: Colors.teal.shade100,
+                  backgroundColor:
+                      deceased ? Colors.grey.shade400 : Colors.teal.shade100,
                   child: Text(
                     label.isEmpty ? '?' : label[0].toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.teal,
+                    style: TextStyle(
+                      color: deceased ? Colors.white : Colors.teal,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
               const SizedBox(height: 4),
               Text(
-                label,
+                deceased ? '† $label' : label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
+                  color: deceased ? Colors.grey.shade700 : null,
                 ),
               ),
               Text(
@@ -763,7 +797,16 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 10, color: Colors.grey),
               ),
-              if (age.isNotEmpty)
+              if (deceased)
+                Text(
+                  birthYear != null && deathYear != null
+                      ? '$birthYear — $deathYear'
+                      : (deathYear != null ? '† $deathYear' : ''),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10, color: Colors.brown.shade400),
+                )
+              else if (age.isNotEmpty)
                 Text(
                   age,
                   maxLines: 1,

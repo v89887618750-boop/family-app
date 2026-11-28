@@ -21,7 +21,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 17;
+  static const int _dbVersion = 18;
   static const String _dbName = 'family_lists.db';
 
   /// Таблицы, которые участвуют в синхронизации.
@@ -120,6 +120,9 @@ class DatabaseHelper {
         author_sync_id TEXT,
         text TEXT NOT NULL,
         created_at TEXT,
+        kind TEXT DEFAULT 'text',
+        photo_url TEXT,
+        photo_path TEXT,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -133,6 +136,7 @@ class DatabaseHelper {
         category TEXT NOT NULL,
         remind_days INTEGER DEFAULT 1,
         photo_path TEXT,
+        death_date TEXT,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -397,6 +401,14 @@ class DatabaseHelper {
       await _ensureColumn(db, 'purchases', 'room_id', 'TEXT');
       await _ensureColumn(db, 'notes', 'room_id', 'TEXT');
       await _ensureColumn(db, 'notes', 'shared', 'INTEGER DEFAULT 0');
+    }
+    if (oldVersion < 18) {
+      // Даты смерти: помечаем ушедших в древе.
+      await _ensureColumn(db, 'birthdays', 'death_date', 'TEXT');
+      // Вложения в семейном чате: фото и гифки.
+      await _ensureColumn(db, 'messages', 'kind', "TEXT DEFAULT 'text'");
+      await _ensureColumn(db, 'messages', 'photo_url', 'TEXT');
+      await _ensureColumn(db, 'messages', 'photo_path', 'TEXT');
     }
 
     // 3. Подготовка синхронизации (v16).

@@ -89,7 +89,36 @@ create trigger family_data_touch_trigger
   execute function public.family_data_touch();
 
 -- ---------------------------------------------------------------------------
--- 4. Проверка, что всё создалось
+-- 4. Хранилище для фото и гифок из семейного чата.
+--
+-- Bucket «chat» — публичный на чтение (ссылки на картинки открываются
+-- без токена), а загружать может любой вошедший пользователь.
+-- Приложение грузит файлы в storage/v1/object/chat/… и хранит ссылку
+-- в сообщении; если bucket нет — картинка остаётся только на телефоне.
+-- ---------------------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('chat', 'chat', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "chat read" on storage.objects;
+create policy "chat read"
+  on storage.objects for select
+  using (bucket_id = 'chat');
+
+drop policy if exists "chat write" on storage.objects;
+create policy "chat write"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'chat');
+
+drop policy if exists "chat update" on storage.objects;
+create policy "chat update"
+  on storage.objects for update
+  to authenticated
+  using (bucket_id = 'chat');
+
+-- ---------------------------------------------------------------------------
+-- 5. Проверка, что всё создалось
 -- ---------------------------------------------------------------------------
 select
   schemaname,

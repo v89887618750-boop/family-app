@@ -66,10 +66,31 @@ String pluralize(int value, String one, String few, String many) {
   return many;
 }
 
+/// Сколько лет прожил человек: «† 12.05.2020 · прожил 74 года».
+/// Пустая строка, если дата смерти не указана.
+String lifespanText(String? rawBirthDate, String? rawDeathDate) {
+  final death = parseFlexibleDate(rawDeathDate);
+  if (death == null) return '';
+
+  final birth = parseFlexibleDate(rawBirthDate);
+  final deathText = formatShortDate(death);
+
+  if (birth == null) return '† $deathText';
+
+  var years = death.year - birth.year;
+  final monthDiff = death.month - birth.month;
+  if (monthDiff < 0 || (monthDiff == 0 && death.day < birth.day)) {
+    years -= 1;
+  }
+  if (years < 0) return '† $deathText';
+
+  return '† $deathText · прожил(а) $years '
+      '${pluralize(years, 'год', 'года', 'лет')}';
+}
+
 /// Возраст словами: «32 года», «8 месяцев», «12 дней».
 /// Пустая строка, если даты нет или она в будущем.
-String ageText(String? rawDate) {
-  final birthDate = parseFlexibleDate(rawDate);
+String ageText(String? rawDate) {  final birthDate = parseFlexibleDate(rawDate);
   if (birthDate == null) return '';
 
   final now = DateTime.now();

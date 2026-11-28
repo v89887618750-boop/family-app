@@ -31,6 +31,8 @@ dependencies:
   # Резервная копия: путь во временной папке и «поделиться» файлом.
   path_provider: ^2.1.4
   share_plus: ^10.1.0
+  # Чат: выбор фото и гифок из галереи.
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:
