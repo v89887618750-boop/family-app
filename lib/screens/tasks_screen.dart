@@ -6,6 +6,7 @@ import '../db/database_helper.dart';
 import '../models/task.dart';
 import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import '../widgets/item_tile.dart';
 import 'add_edit_screen.dart';
 import 'meter_stats_screen.dart';
@@ -47,7 +48,14 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
   Future<void> _loadData() async {
     final db = await DatabaseHelper.instance.database;
     final catMaps = await db.query('categories');
-    final taskMaps = await db.query('tasks');
+    final room = await AppSettings.myRoomSyncId();
+    final taskMaps = room == null
+        ? await db.query('tasks')
+        : await db.query(
+            'tasks',
+            where: 'room_id = ? OR room_id IS NULL',
+            whereArgs: [room],
+          );
     setState(() {
       _categories = catMaps.map((e) => e['name'] as String).toList();
       _allTasks = taskMaps.map((e) => Task.fromMap(e)).toList();

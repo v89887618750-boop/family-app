@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../db/database_helper.dart';
 import '../models/task.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
 import 'add_edit_screen.dart';
 import 'gifts_screen.dart';
@@ -38,7 +39,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   Future<void> _loadData() async {
     final db = await DatabaseHelper.instance.database;
-    final tasks = await db.query('tasks');
+    final room = await AppSettings.myRoomSyncId();
+    final tasks = room == null
+        ? await db.query('tasks')
+        : await db.query(
+            'tasks',
+            where: 'room_id = ? OR room_id IS NULL',
+            whereArgs: [room],
+          );
     final bdays = await db.query('birthdays');
     if (!mounted) return;
     setState(() {

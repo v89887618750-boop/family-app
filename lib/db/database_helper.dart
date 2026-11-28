@@ -3,7 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 /// Единая точка доступа к локальной базе данных приложения.
 ///
-/// Версия схемы: 16 (добавлена подготовка к синхронизации).
+/// Версия схемы: 17 (комнаты: общие и личные данные + семейный чат).
 ///
 /// Схема приводится к финальному виду из любого старого состояния:
 /// таблицы создаются через `CREATE TABLE IF NOT EXISTS`, недостающие колонки
@@ -14,16 +14,19 @@ import 'package:sqflite/sqflite.dart';
 ///     и `updated_at` (мс epoch) — их автоматически заполняют SQLite-триггеры;
 ///   * удаления фиксируются в `sync_tombstones`, чтобы «удалённое» не
 ///     воскресало с другого устройства;
-///   * прогресс обмена хранится в `sync_meta`.
+///   * прогресс обмена хранится в `sync_meta`;
+///   * личные данные (дела, покупки, заметки) привязаны к комнате `room_id`,
+///     а общие (древо, ДР, вишлист, рецепты) — видны всей семье.
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 16;
+  static const int _dbVersion = 17;
   static const String _dbName = 'family_lists.db';
 
   /// Таблицы, которые участвуют в синхронизации.
   static const List<String> syncTables = <String>[
+    'rooms',
     'birthdays',
     'tasks',
     'purchases',
@@ -33,7 +36,11 @@ class DatabaseHelper {
     'family_members',
     'relations',
     'meter_readings',
+    'messages',
   ];
+
+  /// Таблицы, данные которых принадлежат только своей комнате.
+  static const List<String> roomScopedTables = <String>['tasks', 'purchases'];
 
   DatabaseHelper._init();
 
@@ -74,6 +81,7 @@ class DatabaseHelper {
         due_date TEXT,
         due_time TEXT,
         reading_value TEXT,
+        room_id TEXT,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -87,6 +95,31 @@ class DatabaseHelper {
         periodicity TEXT NOT NULL,
         isCompleted INTEGER NOT NULL DEFAULT 0,
         note TEXT,
+        room_id TEXT,
+        sync_id TEXT,
+        updated_at INTEGER DEFAULT 0
+      )
+    ''');
+
+    // Комнаты: «квартиры» одной семьи. Личные дела и покупки привязаны к ним,
+    // общие данные (древо, ДР, вишлист, рецепты) видны всем.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS rooms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sync_id TEXT,
+        updated_at INTEGER DEFAULT 0
+      )
+    ''');
+
+    // Семейный чат: одно общее сообщение на всю семью.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        author_name TEXT,
+        author_sync_id TEXT,
+        text TEXT NOT NULL,
+        created_at TEXT,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -179,6 +212,8 @@ class DatabaseHelper {
         color INTEGER DEFAULT 0,
         category TEXT,
         photo_path TEXT,
+        room_id TEXT,
+        shared INTEGER DEFAULT 0,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -318,10 +353,11 @@ class DatabaseHelper {
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);
+    await _ensureDefaultRoom(db);
     await _seedCategories(db);
   }
 
-  /// Миграции «по колонкам»: безопасно доводят любую старую базу до версии 16.
+  /// Миграции «по колонкам»: безопасно доводят любую старую базу до версии 17.
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
     // 1. Создаём таблицы, которых может не быть в очень старых сборках.
     await _createTables(db);
@@ -356,14 +392,50 @@ class DatabaseHelper {
     if (oldVersion < 14) {
       await _ensureColumn(db, 'notes', 'photo_path', 'TEXT');
     }
+    if (oldVersion < 17) {
+      await _ensureColumn(db, 'tasks', 'room_id', 'TEXT');
+      await _ensureColumn(db, 'purchases', 'room_id', 'TEXT');
+      await _ensureColumn(db, 'notes', 'room_id', 'TEXT');
+      await _ensureColumn(db, 'notes', 'shared', 'INTEGER DEFAULT 0');
+    }
 
     // 3. Подготовка синхронизации (v16).
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);
 
-    // 4. Базовые категории.
+    // 4. Комнаты: создаём первую и привязываем к ней старые личные записи,
+    //    чтобы после обновления данные не «потерялись» в чужой комнате.
+    await _ensureDefaultRoom(db);
+
+    // 5. Базовые категории.
     await _seedCategories(db);
+  }
+
+  /// Создаёт комнату «Моя семья», если их ещё нет, и заполняет room_id
+  /// у тех записей, где он пустой.
+  Future<void> _ensureDefaultRoom(Database db) async {
+    final existing = await db.query('rooms', limit: 1);
+    if (existing.isEmpty) {
+      await db.insert('rooms', <String, dynamic>{'name': 'Моя семья'});
+    }
+
+    final rooms = await db.query('rooms', orderBy: 'id ASC', limit: 1);
+    if (rooms.isEmpty) return;
+
+    final roomSyncId = rooms.first['sync_id'] as String?;
+    if (roomSyncId == null || roomSyncId.isEmpty) return;
+
+    for (final table in roomScopedTables) {
+      await db.execute(
+        'UPDATE $table SET room_id = ? WHERE room_id IS NULL OR room_id = ""',
+        <Object?>[roomSyncId],
+      );
+    }
+    await db.execute(
+      'UPDATE notes SET room_id = ? WHERE room_id IS NULL OR room_id = ""',
+      <Object?>[roomSyncId],
+    );
   }
 
   /// Добавляет колонку только если её реально нет.

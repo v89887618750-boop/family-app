@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 
 /// Семейный блокнот: цветные заметки с поиском, категорией и фото.
 class NotesScreen extends StatefulWidget {
@@ -71,7 +72,15 @@ class _NotesScreenState extends State<NotesScreen> {
 
   Future<void> _loadNotes() async {
     final db = await DatabaseHelper.instance.database;
-    final maps = await db.query('notes', orderBy: 'date DESC');
+    final room = await AppSettings.myRoomSyncId();
+    final maps = room == null
+        ? await db.query('notes', orderBy: 'date DESC')
+        : await db.query(
+            'notes',
+            where: 'room_id = ? OR room_id IS NULL OR shared = 1',
+            whereArgs: [room],
+            orderBy: 'date DESC',
+          );
     if (!mounted) return;
     setState(() {
       _allNotes = maps;
@@ -141,6 +150,7 @@ class _NotesScreenState extends State<NotesScreen> {
         ? colorForCategory(selectedCategory)
         : _noteColor(note);
     String? photoPath = note == null ? null : note['photo_path'] as String?;
+    bool shared = note != null && note['shared'] == 1;
 
     // Палитра: сначала цвета категорий (по умолчанию), затем дополнительные.
     final colors = <Color>[
@@ -252,6 +262,18 @@ class _NotesScreenState extends State<NotesScreen> {
                       );
                     }).toList(),
                   ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Поделиться со всей семьёй'),
+                    subtitle: const Text(
+                      'Видна во всех комнатах (например, рецепт). '
+                      'Выключено — заметка только для вашей комнаты.',
+                    ),
+                    value: shared,
+                    onChanged: (value) =>
+                        setDialogState(() => shared = value),
+                  ),
                 ],
               ),
             ),
@@ -269,6 +291,7 @@ class _NotesScreenState extends State<NotesScreen> {
                   }
 
                   final content = contentController.text.trim();
+                  final roomId = await AppSettings.myRoomSyncId();
                   final data = <String, dynamic>{
                     'title': title,
                     'content': content.isEmpty ? title : content,
@@ -276,6 +299,8 @@ class _NotesScreenState extends State<NotesScreen> {
                     'date': DateTime.now().toIso8601String(),
                     'color': selectedColor.value,
                     'photo_path': photoPath,
+                    'room_id': roomId,
+                    'shared': shared ? 1 : 0,
                   };
 
                   try {

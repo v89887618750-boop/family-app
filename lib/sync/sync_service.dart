@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import '../utils/build_info.dart';
 import 'supabase_config.dart';
 
@@ -75,6 +76,7 @@ class SyncService {
       'due_date',
       'due_time',
       'reading_value',
+      'room_id',
     ],
     'purchases': <String>[
       'title',
@@ -82,6 +84,14 @@ class SyncService {
       'periodicity',
       'isCompleted',
       'note',
+      'room_id',
+    ],
+    'rooms': <String>['name'],
+    'messages': <String>[
+      'author_name',
+      'author_sync_id',
+      'text',
+      'created_at',
     ],
     'birthdays': <String>[
       'name',
@@ -107,11 +117,35 @@ class SyncService {
       'color',
       'category',
       'photo_path',
+      'room_id',
+      'shared',
     ],
     'family_members': <String>['name', 'relation', 'photo_path'],
     'relations': <String>['type'],
     'meter_readings': <String>['reading_value', 'date'],
   };
+
+  /// Проверяет, относится ли запись к текущей комнате устройства.
+  /// Общие данные (древо, ДР, вишлист, категории, чат) проходят всегда.
+  static Future<bool> _belongsToMyRoom(
+    String table,
+    Map<String, dynamic> payload,
+  ) async {
+    final isScoped = DatabaseHelper.roomScopedTables.contains(table);
+    if (!isScoped && table != 'notes') return true;
+
+    final myRoom = await AppSettings.myRoomSyncId();
+    // Комната ещё не выбрана — показываем всё, чтобы не потерять данные.
+    if (myRoom == null || myRoom.isEmpty) return true;
+
+    if (table == 'notes') {
+      final shared = payload['shared'] == 1 || payload['shared'] == true;
+      if (shared) return true;
+    }
+
+    final roomId = payload['room_id'];
+    return roomId == myRoom;
+  }
 
   // ---------------------------------------------------------------------------
   // Инициализация и состояние сессии
@@ -719,6 +753,9 @@ class SyncService {
             await _syncIdFor(db, 'family_members', row['b_id']);
       }
 
+      // Отправляем только «своё»: записи своей комнаты и общие данные.
+      if (!await _belongsToMyRoom(table, payload)) continue;
+
       out.add(<String, dynamic>{
         'sync_id': syncId,
         'table_name': table,
@@ -781,6 +818,9 @@ class SyncService {
     final timestamp = _asInt(remoteRow['updated_at']);
     final payloadRaw = remoteRow['payload'];
     final payload = payloadRaw is Map ? payloadRaw : const <String, dynamic>{};
+
+    // Записи чужих комнат к нам не применяем — они не для этого устройства.
+    if (!await _belongsToMyRoom(table, payload)) return;
 
     final values = <String, dynamic>{};
     for (final column in _payloadColumns[table] ?? const <String>[]) {

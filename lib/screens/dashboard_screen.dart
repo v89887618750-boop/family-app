@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import 'add_edit_screen.dart';
 import 'calendar_screen.dart';
 
@@ -51,10 +52,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final now = DateTime.now();
     final todayStr = _isoDate(now);
+    final room = await AppSettings.myRoomSyncId();
     final taskMaps = await db.query(
       'tasks',
-      where: 'isCompleted = 0 AND (due_date = ? OR periodicity = ?)',
-      whereArgs: [todayStr, 'Ежедневно'],
+      where: 'isCompleted = 0 AND (due_date = ? OR periodicity = ?)'
+          '${room == null ? '' : ' AND (room_id = ? OR room_id IS NULL)'}',
+      whereArgs: room == null
+          ? <Object?>[todayStr, 'Ежедневно']
+          : <Object?>[todayStr, 'Ежедневно', room],
     );
 
     final bdayMaps = await db.query('birthdays');

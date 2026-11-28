@@ -28,6 +28,36 @@ class AppSettings {
   static const String _kMemberSyncId = 'my_member_sync_id';
   static const String _kMemberName = 'my_member_name';
 
+  /// Текущая комната (квартира) устройства: sync_id и имя.
+  static const String _kRoomSyncId = 'my_room_sync_id';
+  static const String _kRoomName = 'my_room_name';
+
+  // --- Комната устройства ---
+
+  static Future<String?> myRoomSyncId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kRoomSyncId);
+  }
+
+  static Future<String?> myRoomName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kRoomName);
+  }
+
+  static Future<void> setMyRoom(String? syncId, String? name) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (syncId == null || syncId.isEmpty) {
+      await prefs.remove(_kRoomSyncId);
+    } else {
+      await prefs.setString(_kRoomSyncId, syncId);
+    }
+    if (name == null || name.isEmpty) {
+      await prefs.remove(_kRoomName);
+    } else {
+      await prefs.setString(_kRoomName, name);
+    }
+  }
+
   // --- Кто я в семье ---
 
   static Future<String?> myMemberSyncId() async {

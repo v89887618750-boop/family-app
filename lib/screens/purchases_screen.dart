@@ -8,6 +8,7 @@ import '../db/database_helper.dart';
 import '../models/purchase.dart';
 import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import 'add_edit_screen.dart';
 
 class PurchasesScreen extends StatefulWidget {
@@ -48,7 +49,14 @@ class _PurchasesScreenState extends State<PurchasesScreen>
   Future<void> _loadData() async {
     final db = await DatabaseHelper.instance.database;
     final catMaps = await db.query('categories', orderBy: 'name ASC');
-    final purchaseMaps = await db.query('purchases');
+    final room = await AppSettings.myRoomSyncId();
+    final purchaseMaps = room == null
+        ? await db.query('purchases')
+        : await db.query(
+            'purchases',
+            where: 'room_id = ? OR room_id IS NULL',
+            whereArgs: [room],
+          );
 
     if (!mounted) return;
     setState(() {

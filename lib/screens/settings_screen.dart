@@ -11,6 +11,7 @@ import '../utils/startup_log.dart';
 import '../widgets/who_am_i.dart';
 import 'backup_screen.dart';
 import 'profile_screen.dart';
+import 'rooms_screen.dart';
 import 'sync_screen.dart';
 
 /// Настройки приложения: тема, шрифт, категории, уведомления, экран запуска.
@@ -49,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _startScreen = 0;
   List<String> _hiddenCategories = <String>[];
   String? _myMemberName;
+  String? _roomName;
 
   static const List<String> _screenNames = [
     'Главная',
@@ -76,6 +78,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final startScreen = await AppSettings.startScreen();
     final hidden = await AppSettings.hiddenCategories();
     final myMember = await AppSettings.myMemberName();
+    final roomName = await AppSettings.myRoomName();
 
     if (!mounted) return;
     setState(() {
@@ -87,6 +90,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _startScreen = startScreen;
       _hiddenCategories = hidden;
       _myMemberName = myMember;
+      _roomName = roomName;
     });
   }
 
@@ -96,6 +100,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final name = await AppSettings.myMemberName();
     if (!mounted) return;
     setState(() => _myMemberName = name);
+  }
+
+  Future<void> _openRooms() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const RoomsScreen()),
+    );
+    final roomName = await AppSettings.myRoomName();
+    if (!mounted) return;
+    setState(() => _roomName = roomName);
   }
 
   Future<void> _loadPrefs() async {
@@ -672,6 +686,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: _pickMe,
+          ),
+          ListTile(
+            leading: const Icon(Icons.home_outlined, color: Colors.teal),
+            title: const Text('Комната'),
+            subtitle: Text(
+              _roomName == null || _roomName!.isEmpty
+                  ? 'Не выбрана — нажмите, чтобы создать или выбрать'
+                  : _roomName!,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openRooms,
           ),
           const Divider(),
           const Divider(),

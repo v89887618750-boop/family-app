@@ -210,6 +210,7 @@ class _AddEditScreenState extends State<AddEditScreen> {
       );
     } else {
       map['isCompleted'] = 0;
+      map['room_id'] = await AppSettings.myRoomSyncId();
       await db.insert('purchases', map);
     }
   }
@@ -235,17 +236,9 @@ class _AddEditScreenState extends State<AddEditScreen> {
       taskId = widget.item.id as int;
       await db.update('tasks', map, where: 'id = ?', whereArgs: [taskId]);
     } else {
-      final inserted = await db.insert(
-        'tasks',
-        Task(
-          title: title,
-          category: _selectedCategory,
-          periodicity: _periodicity,
-          dueDate: dueDate,
-          dueTime: dueTime,
-          readingValue: reading.isEmpty ? null : reading,
-        ).toMap(),
-      );
+      // Комната устройства: по ней синхронизация разделяет «квартиры».
+      map['room_id'] = await AppSettings.myRoomSyncId();
+      final inserted = await db.insert('tasks', map);
       taskId = inserted;
     }
 
