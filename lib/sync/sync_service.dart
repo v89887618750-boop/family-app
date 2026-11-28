@@ -604,11 +604,45 @@ class SyncService {
       }
 
       await _writeMeta(db, 'last_pull', maxUpdated);
+      await _ensureRoomSelected(db);
     } catch (e) {
       errors.add(e is SyncException ? e.message : _networkErrorText(e));
     }
 
     return processed;
+  }
+
+  /// На новом устройстве комната ещё не выбрана. После синхронизации
+  /// подставляем комнату, к которой относится больше всего дел, иначе
+  /// фильтр по комнате спрячет приехавшие из облака записи.
+  static Future<void> _ensureRoomSelected(Database db) async {
+    final rooms = await db.query('rooms', orderBy: 'id ASC');
+    if (rooms.isEmpty) return;
+
+    final current = await AppSettings.myRoomSyncId();
+    if (current != null && rooms.any((room) => room['sync_id'] == current)) {
+      return;
+    }
+
+    final counts = await db.rawQuery(
+      'SELECT room_id, COUNT(*) AS cnt FROM tasks '
+      'WHERE room_id IS NOT NULL GROUP BY room_id ORDER BY cnt DESC LIMIT 1',
+    );
+
+    String? chosen = counts.isNotEmpty ? counts.first['room_id'] as String? : null;
+    chosen ??= rooms.first['sync_id'] as String?;
+    if (chosen == null) return;
+
+    Map<String, dynamic> roomRow = rooms.first;
+    for (final room in rooms) {
+      if (room['sync_id'] == chosen) {
+        roomRow = room;
+        break;
+      }
+    }
+
+    await AppSettings.setMyRoom(chosen, (roomRow['name'] as String?) ?? '');
+    AppEvents.dataChanged();
   }
 
   static Future<int> _push(Database db, int since, List<String> errors) async {
