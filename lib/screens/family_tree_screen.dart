@@ -9,7 +9,7 @@ import '../utils/person_utils.dart';
 import 'gifts_screen.dart';
 
 /// Кем приходится новый человек тому, чей узел нажали.
-enum _RelativeKind { child, spouse, parent }
+enum _RelativeKind { child, spouse, parent, godparent }
 
 /// Фамильное древо: узлы-родственники раскладываются по поколениям,
 /// связи рисуются через CustomPaint, зум и сдвиг — InteractiveViewer.
@@ -52,6 +52,8 @@ class _TreeLink {
   final String type;
 
   bool get isSpouse => type == 'spouse';
+
+  bool get isGodparent => type == 'godfather' || type == 'godmother';
 }
 
 /// Готовая раскладка дерева.
@@ -154,6 +156,10 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       links.add(_TreeLink(fromId: aId, toId: bId, type: type));
 
       if (type == 'father' || type == 'mother') {
+        parentsOf.putIfAbsent(bId, () => <int>[]).add(aId);
+      } else if (type == 'godfather' || type == 'godmother') {
+        // Крёстные на схеме стоят на поколение выше ребёнка,
+        // как и родители — иначе линия ушла бы вбок через все ряды.
         parentsOf.putIfAbsent(bId, () => <int>[]).add(aId);
       } else if (type == 'spouse') {
         spouseOf.putIfAbsent(aId, () => <int>[]).add(bId);
@@ -393,6 +399,14 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                       _addRelative(person, _RelativeKind.parent);
                     },
                   ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.water_drop, size: 18),
+                    label: const Text('Крёстного(ую)'),
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _addRelative(person, _RelativeKind.godparent);
+                    },
+                  ),
                 ],
               ),
             ],
@@ -424,6 +438,10 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       case _RelativeKind.parent:
         relationOptions = <String>['Отец', 'Мать'];
         relation = 'Отец';
+        break;
+      case _RelativeKind.godparent:
+        relationOptions = <String>['Крёстный отец', 'Крёстная мать'];
+        relation = 'Крёстный отец';
         break;
     }
 
@@ -675,12 +693,23 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
           'type': newParentType,
         });
         break;
+
+      case _RelativeKind.godparent:
+        final godType =
+            newRelation == 'Крёстная мать' ? 'godmother' : 'godfather';
+        await db.insert('relations', {
+          'a_id': newId,
+          'b_id': anchor.id,
+          'type': godType,
+        });
+        break;
     }
   }
 
   static String _kindTitle(_RelativeKind kind) {
     if (kind == _RelativeKind.child) return 'ребёнка';
     if (kind == _RelativeKind.spouse) return 'супруга(у)';
+    if (kind == _RelativeKind.godparent) return 'крёстного(ую)';
     return 'родителя';
   }
 
@@ -811,6 +840,19 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               ],
             ),
             SizedBox(height: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 14,
+                  height: 2,
+                  child: ColoredBox(color: Color(0xFF9575CD)),
+                ),
+                SizedBox(width: 6),
+                Text('крёстный(ая)', style: TextStyle(fontSize: 11)),
+              ],
+            ),
+            SizedBox(height: 4),
             Text(
               'щипок — зум, перетаскивание — сдвиг',
               style: TextStyle(fontSize: 10, color: Colors.grey),
@@ -931,6 +973,12 @@ class _TreePainter extends CustomPainter {
       ..strokeWidth = 3
       ..style = PaintingStyle.stroke;
 
+    // Крёстные связи рисуются фиолетовым — чтобы отличать от родства по крови.
+    final godPaint = Paint()
+      ..color = const Color(0xFF9575CD)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+
     for (final link in links) {
       final from = positions[link.fromId];
       final to = positions[link.toId];
@@ -954,7 +1002,10 @@ class _TreePainter extends CustomPainter {
           ..lineTo(start.dx, middleY)
           ..lineTo(end.dx, middleY)
           ..lineTo(end.dx, end.dy);
-        canvas.drawPath(path, parentPaint);
+        canvas.drawPath(
+          path,
+          link.isGodparent ? godPaint : parentPaint,
+        );
       }
     }
   }
