@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../db/database_helper.dart';
+import '../utils/app_settings.dart';
 
 class RegistrationScreen extends StatefulWidget {
   final VoidCallback onRegistrationComplete;
@@ -69,6 +70,20 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       'photo_path': _photoPath,
       'birthday_id': bdayId,
     });
+
+    // Запоминаем профиль, созданный при регистрации: если окажется,
+    // что человек уже есть в древе (пришёл из облака), предложим удалить дубль.
+    final created = await db.query(
+      'family_members',
+      where: 'birthday_id = ?',
+      whereArgs: [bdayId],
+      limit: 1,
+    );
+    if (created.isNotEmpty) {
+      await AppSettings.setRegisteredMemberSyncId(
+        created.first['sync_id'] as String?,
+      );
+    }
 
     widget.onRegistrationComplete();
   }

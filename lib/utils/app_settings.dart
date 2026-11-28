@@ -32,6 +32,26 @@ class AppSettings {
   static const String _kRoomSyncId = 'my_room_sync_id';
   static const String _kRoomName = 'my_room_name';
 
+  /// Профиль, созданный при регистрации на этом устройстве.
+  /// Нужен, чтобы предложить удалить его, если человек уже есть в древе.
+  static const String _kRegisteredMemberSyncId = 'registered_member_sync_id';
+
+  // --- Профиль, созданный при регистрации ---
+
+  static Future<String?> registeredMemberSyncId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kRegisteredMemberSyncId);
+  }
+
+  static Future<void> setRegisteredMemberSyncId(String? syncId) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (syncId == null || syncId.isEmpty) {
+      await prefs.remove(_kRegisteredMemberSyncId);
+    } else {
+      await prefs.setString(_kRegisteredMemberSyncId, syncId);
+    }
+  }
+
   // --- Комната устройства ---
 
   static Future<String?> myRoomSyncId() async {

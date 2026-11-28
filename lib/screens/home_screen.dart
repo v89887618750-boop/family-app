@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import '../db/database_helper.dart';
+import '../sync/sync_db.dart';
+import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
+import '../widgets/who_am_i.dart';
 import 'tasks_screen.dart';
 import 'purchases_screen.dart';
 import 'family_screen.dart';
@@ -35,6 +39,89 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadStartScreen();
+    _maybeAskIdentity();
+  }
+
+  /// Если человек зарегистрировался на новом телефоне, но уже есть в древе
+  /// (приехало из облака) — предлагаем выбрать себя и убрать дубль.
+  Future<void> _maybeAskIdentity() async {
+    if (await AppSettings.myMemberSyncId() != null) return;
+
+    // Ждём первую автосинхронизацию: древо приезжает из облака не сразу.
+    for (var attempt = 0; attempt < 5; attempt++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+      if (await AppSettings.myMemberSyncId() != null) return;
+
+      final db = await DatabaseHelper.instance.database;
+      final members = await db.query('family_members');
+      if (members.length < 2) continue;
+
+      final picked = await askWhoAmI(context);
+      if (!picked || !mounted) return;
+
+      await _offerDeleteRegisteredDuplicate();
+      return;
+    }
+  }
+
+  /// Удаляет профиль, созданный регистрацией, если он дублирует выбранного.
+  Future<void> _offerDeleteRegisteredDuplicate() async {
+    final registered = await AppSettings.registeredMemberSyncId();
+    final chosen = await AppSettings.myMemberSyncId();
+    if (registered == null || registered.isEmpty) return;
+
+    if (chosen == registered) {
+      await AppSettings.setRegisteredMemberSyncId(null);
+      return;
+    }
+
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      'family_members',
+      where: 'sync_id = ?',
+      whereArgs: [registered],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      await AppSettings.setRegisteredMemberSyncId(null);
+      return;
+    }
+
+    final row = rows.first;
+    final name = (row['name'] as String?) ?? '';
+    final birthdayId = row['birthday_id'] as int?;
+
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить лишний профиль?'),
+        content: Text(
+          'При регистрации был создан профиль «$name». '
+          'Вы уже есть в древе — его можно удалить, чтобы не было дубля.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Оставить'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await SyncDb.deleteRow(db, 'family_members', row['id']);
+      if (birthdayId != null) {
+        await SyncDb.deleteRow(db, 'birthdays', birthdayId);
+      }
+      AppEvents.dataChanged();
+    }
+    await AppSettings.setRegisteredMemberSyncId(null);
   }
 
   /// Какой экран открывать при запуске — настраивается в «Настройках».
