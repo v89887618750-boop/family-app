@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
@@ -385,7 +386,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                     },
                   ),
                   OutlinedButton.icon(
-                    icon: const Icon(Icons.escalator_up, size: 18),
+                    icon: const Icon(Icons.arrow_upward, size: 18),
                     label: const Text('Родителя'),
                     onPressed: () {
                       Navigator.pop(sheetContext);
