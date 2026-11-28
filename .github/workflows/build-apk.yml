@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -24,15 +26,84 @@ jobs:
       - name: Restore missing platform folders
         run: flutter create . --platforms=android --project-name family_lists
 
-      # Flutter по умолчанию подписывает release debug-ключом, а на раннере он
-      # создаётся заново при каждой сборке → APK нельзя установить поверх
-      # предыдущего («Приложение не установлено»). Кэшируем ключ, чтобы
-      # подпись была стабильной и обновления ставились поверх.
-      - name: Cache debug keystore (stable signing)
-        uses: actions/cache@v4
-        with:
-          path: ~/.android
-          key: android-debug-keystore-v1
+      # Flutter по умолчанию подписывает release debug-ключом, который раннер
+      # создаёт заново при каждой сборке → APK нельзя установить поверх
+      # предыдущего («Приложение не установлено, конфликтует с другим пакетом»).
+      # Поэтому держим собственный ключ прямо в репозитории: создаём один раз
+      # и дальше используем всегда — подпись стабильна навсегда.
+      - name: Ensure release keystore
+        run: |
+          KEYSTORE=android/app/family-release.jks
+          if [ -f "$KEYSTORE" ]; then
+            echo "Ключ уже есть в репозитории — используем его."
+          else
+            echo "Создаём постоянный ключ подписи."
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -alias family \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass REDACTED_SECRET -keypass REDACTED_SECRET \
+              -dname "CN=Family Lists, OU=Family, O=Family, L=Moscow, C=RU"
+          fi
+          keytool -list -v -keystore "$KEYSTORE" -storepass REDACTED_SECRET \
+            | grep -E "Alias name|SHA256" || true
+
+      - name: Configure release signing
+        run: |
+          python3 - <<'PY'
+          import pathlib
+
+          path = pathlib.Path('android/app/build.gradle')
+          if not path.exists():
+              print('build.gradle не найден — пропускаем')
+              raise SystemExit(0)
+
+          text = path.read_text()
+
+          if 'family-release.jks' not in text:
+              block = (
+                  '    signingConfigs {\n'
+                  '        release {\n'
+                  '            storeFile file("family-release.jks")\n'
+                  '            storePassword "REDACTED_SECRET"\n'
+                  '            keyAlias "family"\n'
+                  '            keyPassword "REDACTED_SECRET"\n'
+                  '        }\n'
+                  '    }\n\n'
+              )
+              if '    buildTypes {' in text:
+                  text = text.replace('    buildTypes {', block + '    buildTypes {', 1)
+              else:
+                  text = text.replace('buildTypes {', block + 'buildTypes {', 1)
+
+          text = text.replace(
+              'signingConfig signingConfigs.debug',
+              'signingConfig signingConfigs.release',
+          )
+          path.write_text(text)
+          print('----- signing config -----')
+          for line in text.splitlines():
+              if 'signingConfig' in line or 'storeFile' in line:
+                  print(line)
+          PY
+
+      - name: Commit release keystore
+        run: |
+          KEYSTORE=android/app/family-release.jks
+          if [ ! -f "$KEYSTORE" ]; then
+            echo "Ключ не найден — сохранять нечего."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "$KEYSTORE"
+          if git diff --cached --quiet; then
+            echo "Ключ уже сохранён в репозитории."
+          else
+            git commit -m "Add permanent release keystore"
+            git push
+            echo "Ключ сохранён в репозитории."
+          fi
 
       # КРИТИЧНО: шаблон Flutter кладёт разрешение INTERNET только в debug
       # и profile манифесты. В release-сборке интернета нет вообще — все
