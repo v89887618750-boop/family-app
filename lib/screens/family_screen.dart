@@ -12,6 +12,7 @@ import '../utils/person_utils.dart';
 import 'family_tree_screen.dart';
 import 'gifts_screen.dart';
 import 'numerology_screen.dart';
+import '../utils/dedupe.dart';
 
 /// «Моя семья»: карточки членов семьи, дата рождения и автоматический
 /// расчёт возраста (лет / месяцев / дней).
@@ -1193,6 +1194,72 @@ class _FamilyScreenState extends State<FamilyScreen> {
     return lines;
   }
 
+  /// Ищет и объединяет дубли в древе (одинаковое имя и дата рождения).
+  Future<void> _findDuplicates() async {
+    final groups = await findDuplicateMembers();
+    if (!mounted) return;
+
+    if (groups.isEmpty) {
+      _showMessage('Дублей не найдено');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Найдены дубли'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Одинаковые люди (имя и дата рождения). Объединить их в одного?',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              ...groups.map(
+                (group) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    '• ${duplicateGroupLabel(group)}',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Связи (родители, супруг, дети) перейдут к оставшейся записи.',
+                style: TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Объединить', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    var removed = 0;
+    for (final group in groups) {
+      removed += await mergeDuplicateGroup(group);
+    }
+    AppEvents.dataChanged();
+    await _loadMembers();
+    if (!mounted) return;
+    _showMessage('Удалено дублей: $removed');
+  }
+
   Future<void> _deleteMember(Map<String, dynamic> member) async {
     final name = _asString(member['name']);
 
@@ -1345,6 +1412,11 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 ),
               );
             },
+          ),
+          IconButton(
+            tooltip: 'Найти дубли',
+            icon: const Icon(Icons.merge_type, color: Colors.teal),
+            onPressed: _findDuplicates,
           ),
           TextButton.icon(
             icon: const Icon(Icons.card_giftcard, color: Colors.teal),

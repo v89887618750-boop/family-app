@@ -886,8 +886,37 @@ class SyncService {
     if (local == null) {
       values['sync_id'] = syncId;
       values['updated_at'] = timestamp > 0 ? timestamp : 1;
-      // REPLACE, а не INSERT: у категорий уникально имя, у связей —
-      // тройка «кто-кому-тип». Иначе приезд из облака падал бы на конфликте.
+
+      // У категорий уникально имя: на разных устройствах одна и та же
+      // категория имеет разные sync_id. Ищем совпадение по имени, иначе
+      // INSERT упадёт на UNIQUE constraint.
+      if (table == 'categories') {
+        final name = values['name'];
+        if (name is String && name.isNotEmpty) {
+          final byName = await db.query(
+            'categories',
+            where: 'name = ?',
+            whereArgs: [name],
+            limit: 1,
+          );
+          if (byName.isNotEmpty) {
+            // Присваиваем общей записи идентификатор из облака.
+            await db.update(
+              'categories',
+              <String, dynamic>{
+                'sync_id': syncId,
+                'updated_at': timestamp > 0 ? timestamp : 1,
+              },
+              where: 'id = ?',
+              whereArgs: [byName.first['id']],
+            );
+            return;
+          }
+        }
+      }
+
+      // REPLACE, а не INSERT: у связей уникальна тройка «кто-кому-тип».
+      // Иначе приезд из облака падал бы на конфликте.
       await db.insert(table, values, conflictAlgorithm: ConflictAlgorithm.replace);
       return;
     }

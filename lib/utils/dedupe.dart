@@ -1,0 +1,137 @@
+import '../db/database_helper.dart';
+import '../sync/sync_db.dart';
+import 'person_utils.dart';
+
+/// Группа одинаковых людей в древе: одно имя и одна дата рождения.
+class DuplicateGroup {
+  const DuplicateGroup({
+    required this.name,
+    required this.birthDate,
+    required this.members,
+  });
+
+  final String name;
+  final String? birthDate;
+  final List<Map<String, dynamic>> members;
+
+  int get count => members.length;
+}
+
+String _dedupeKey(Map<String, dynamic> row) {
+  final name = ((row['name'] as String?) ?? '')
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'\s+'), ' ');
+  final date = ((row['bday_date'] as String?) ?? '').trim();
+  return '$name|$date';
+}
+
+/// Ищет людей с одинаковым именем и датой рождения.
+///
+/// Такие дубли появляются, когда на новом телефоне человек проходит
+/// регистрацию, а потом синхронизация привозит его же из облака.
+Future<List<DuplicateGroup>> findDuplicateMembers() async {
+  final db = await DatabaseHelper.instance.database;
+  final rows = await db.rawQuery('''
+    SELECT fm.*, b.date AS bday_date
+    FROM family_members fm
+    LEFT JOIN birthdays b ON fm.birthday_id = b.id
+    ORDER BY fm.id ASC
+  ''');
+
+  final grouped = <String, List<Map<String, dynamic>>>{};
+  for (final row in rows) {
+    grouped.putIfAbsent(_dedupeKey(row), () => <Map<String, dynamic>>[]).add(row);
+  }
+
+  final result = <DuplicateGroup>[];
+  for (final entry in grouped.entries) {
+    if (entry.value.length < 2) continue;
+    result.add(
+      DuplicateGroup(
+        name: (entry.value.first['name'] as String?) ?? '',
+        birthDate: entry.value.first['bday_date'] as String?,
+        members: entry.value,
+      ),
+    );
+  }
+  return result;
+}
+
+/// Объединяет дубли: оставляет самую старую запись, переносит на неё связи
+/// и удаляет лишние профили вместе с их записями в днях рождения.
+Future<int> mergeDuplicateGroup(DuplicateGroup group) async {
+  if (group.members.length < 2) return 0;
+
+  final db = await DatabaseHelper.instance.database;
+  final keep = group.members.first;
+  final keepId = keep['id'] as int;
+  var removed = 0;
+
+  for (final duplicate in group.members.skip(1)) {
+    final duplicateId = duplicate['id'] as int;
+
+    // Переносим связи древа на оставшуюся запись.
+    try {
+      await db.update(
+        'relations',
+        <String, dynamic>{'a_id': keepId},
+        where: 'a_id = ?',
+        whereArgs: [duplicateId],
+      );
+    } catch (_) {
+      // связь уже существует — просто удалим дубликат связи ниже
+    }
+    try {
+      await db.update(
+        'relations',
+        <String, dynamic>{'b_id': keepId},
+        where: 'b_id = ?',
+        whereArgs: [duplicateId],
+      );
+    } catch (_) {
+      // аналогично
+    }
+
+    // Если у оставшегося нет дня рождения, а у дубля есть — переносим дату.
+    final keepBirthday = keep['birthday_id'] as int?;
+    final duplicateBirthday = duplicate['birthday_id'] as int?;
+    if ((keepBirthday == null || keepBirthday == 0) &&
+        duplicateBirthday != null) {
+      await db.update(
+        'family_members',
+        <String, dynamic>{'birthday_id': duplicateBirthday},
+        where: 'id = ?',
+        whereArgs: [keepId],
+      );
+      keep['birthday_id'] = duplicateBirthday;
+    } else if (duplicateBirthday != null) {
+      await SyncDb.deleteRow(db, 'birthdays', duplicateBirthday);
+    }
+
+    await SyncDb.deleteRow(db, 'family_members', duplicateId);
+    removed++;
+  }
+
+  // Убираем повторы связей (одна и та же пара могла прийти с двух профилей).
+  await db.execute(
+    'DELETE FROM relations WHERE id NOT IN '
+    '(SELECT MIN(id) FROM relations GROUP BY a_id, b_id, type)',
+  );
+
+  return removed;
+}
+
+/// Короткое описание группы для интерфейса.
+String duplicateGroupLabel(DuplicateGroup group) {
+  final parts = <String>['${group.name}'];
+  final date = group.birthDate;
+  if (date != null && date.isNotEmpty) {
+    final parsed = parseFlexibleDate(date);
+    parts.add(parsed == null ? date : formatShortDate(parsed));
+  } else {
+    parts.add('без даты');
+  }
+  parts.add('${group.count} записи');
+  return parts.join(' · ');
+}
