@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:confetti/confetti.dart';
+import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
 import '../models/task.dart';
 import '../sync/sync_db.dart';
