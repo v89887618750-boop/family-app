@@ -5,10 +5,10 @@ import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import 'room_lock_screen.dart';
 
-/// Квартиры дома: каждая со своими делами и покупками.
+/// Комнаты («квартиры») одной семьи.
 ///
-/// У квартиры может быть «домофон» — 4-значный код, который спрашивается
-/// при входе в приложение и при переключении на эту квартиру.
+/// Дела и покупки принадлежат своей комнате; общие данные (древо,
+/// дни рождения, вишлист, рецепты) видны всем.
 class RoomsScreen extends StatefulWidget {
   const RoomsScreen({super.key});
 
@@ -60,7 +60,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
       MaterialPageRoute(
         builder: (context) => RoomLockScreen(
           roomSyncId: syncId,
-          roomName: (room['name'] as String?) ?? 'Квартира',
+          roomName: (room['name'] as String?) ?? 'Комната',
         ),
       ),
     );
@@ -79,7 +79,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     if (!mounted) return;
     setState(() => _currentRoomSyncId = room['sync_id'] as String?);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Открыта квартира: ${room['name']}')),
+      SnackBar(content: Text('Комната: ${room['name']}')),
     );
   }
 
@@ -88,14 +88,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final created = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Новая квартира'),
+        title: const Text('Новая комната'),
         content: TextField(
           controller: controller,
           autofocus: true,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
             labelText: 'Название',
-            hintText: 'Например: Волковы, кв. 12',
+            hintText: 'Например: Волковы, Москва',
             border: OutlineInputBorder(),
           ),
         ),
@@ -131,7 +131,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final renamed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Переименовать квартиру'),
+        title: const Text('Переименовать комнату'),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -172,7 +172,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     await _load();
   }
 
-  /// Установка или снятие «домофона» — 4-значного кода квартиры.
+  /// Код (пароль) комнаты: 4 цифры.
   Future<void> _managePin(Map<String, dynamic> room) async {
     final syncId = room['sync_id'] as String?;
     if (syncId == null) return;
@@ -183,16 +183,16 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(hasPin ? 'Домофон установлен' : 'Поставить домофон'),
+        title: Text(hasPin ? 'Код установлен' : 'Поставить код'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               hasPin
-                  ? 'Квартира «${room['name']}» открывается по коду. '
+                  ? 'Комната «${room['name']}» открывается по коду. '
                       'Можно сменить код или снять его.'
                   : 'Придумайте 4 цифры — их нужно будет вводить при входе '
-                      'в приложение и при переключении на эту квартиру.',
+                      'в приложение и при переключении на эту комнату.',
               style: const TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -236,7 +236,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Домофон снят')),
+        const SnackBar(content: Text('Код снят')),
       );
       return;
     }
@@ -256,87 +256,36 @@ class _RoomsScreenState extends State<RoomsScreen> {
     await _load();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Домофон установлен')),
+      const SnackBar(content: Text('Код установлен')),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final concrete = dark ? const Color(0xFF2C3034) : const Color(0xFFE7E2D8);
-    final rust = const Color(0xFFB71C1C);
-
     return Scaffold(
-      backgroundColor: concrete,
-      appBar: AppBar(
-        backgroundColor: concrete,
-        elevation: 0,
-        title: const Text(
-          'КВАРТИРЫ',
-          style: TextStyle(letterSpacing: 3, fontWeight: FontWeight.bold),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Комнаты семьи')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: dark ? const Color(0xFF373C41) : Colors.white,
-                    border: Border(
-                      left: BorderSide(color: rust, width: 4),
-                    ),
-                  ),
-                  child: const Text(
-                    'Квартира — это семья в доме. Дела и покупки видны только '
-                    'внутри своей квартиры, а подъезд (древо, дни рождения, '
-                    'вишлисты и рецепты) — общий для всех.',
-                    style: TextStyle(fontSize: 13),
-                  ),
+                const Text(
+                  'Комната — это «квартира» семьи. Дела и покупки видны только '
+                  'внутри своей комнаты, а древо, дни рождения, вишлисты и '
+                  'рецепты — всей семье.',
+                  style: TextStyle(fontSize: 13, color: Colors.grey),
                 ),
                 const SizedBox(height: 16),
-                ..._rooms.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final room = entry.value;
+                ..._rooms.map((room) {
                   final isCurrent = _currentRoomSyncId == room['sync_id'];
                   final locked = _lockedRooms.contains(room['sync_id']);
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(
-                      color: dark ? const Color(0xFF343A3F) : Colors.white,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: isCurrent ? rust : const Color(0xFFB0AAA0),
-                        width: isCurrent ? 2 : 1,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x22000000),
-                          blurRadius: 2,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
+                  return Card(
+                    color: isCurrent ? Colors.teal.shade50 : null,
                     child: ListTile(
-                      leading: Container(
-                        width: 44,
-                        height: 44,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFB0AAA0),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: Text(
-                          '${index + 1}',
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
+                      leading: Icon(
+                        isCurrent ? Icons.home : Icons.home_outlined,
+                        color: isCurrent ? Colors.teal : null,
                       ),
                       title: Text(
                         (room['name'] as String?) ?? '',
@@ -347,21 +296,19 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       ),
                       subtitle: Text(
                         isCurrent
-                            ? 'Вы здесь'
-                            : (locked ? 'Домофон: код из 4 цифр' : 'Нажмите, чтобы войти'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: locked ? rust : Colors.grey,
-                        ),
+                            ? 'Эта комната'
+                            : (locked
+                                ? 'Закрыта кодом'
+                                : 'Нажмите, чтобы перейти'),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            tooltip: locked ? 'Сменить домофон' : 'Домофон',
+                            tooltip: locked ? 'Сменить код' : 'Поставить код',
                             icon: Icon(
                               locked ? Icons.lock : Icons.lock_open,
-                              color: locked ? rust : Colors.grey,
+                              color: locked ? Colors.teal : Colors.grey,
                             ),
                             onPressed: () => _managePin(room),
                           ),
@@ -379,11 +326,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 const SizedBox(height: 8),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.add_home),
-                  label: const Text('Добавить квартиру'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: rust,
-                    foregroundColor: Colors.white,
-                  ),
+                  label: const Text('Создать комнату'),
                   onPressed: _createRoom,
                 ),
               ],

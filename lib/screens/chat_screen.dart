@@ -376,7 +376,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('СОБРАНИЕ'),
+        title: const Text('Семейный чат'),
         actions: [
           IconButton(
             tooltip: 'Обновить',

@@ -1,17 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../sync/sync_service.dart';
 import '../utils/app_settings.dart';
+import '../sync/sync_service.dart';
 
-/// Состояние «домофона» на текущий запуск приложения.
-class RoomLock {
-  RoomLock._();
-
-  /// Открыта ли квартира в этой сессии (сбрасывается при запуске).
-  static bool unlocked = false;
-}
-
-/// Экран-домофон: просит 4-значный код квартиры.
+/// Замок квартиры: просит 4-значный код.
 class RoomLockScreen extends StatefulWidget {
   const RoomLockScreen({
     super.key,
@@ -81,7 +73,7 @@ class _RoomLockScreenState extends State<RoomLockScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Подтвердите пароль семьи — и домофон снимется с этой квартиры.',
+              'Введите пароль семьи — и код с этой квартиры будет снят.',
               style: TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -152,8 +144,8 @@ class _RoomLockScreenState extends State<RoomLockScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: filled ? Colors.white : Colors.transparent,
-        border: Border.all(color: Colors.white70, width: 2),
+        color: filled ? Colors.teal : Colors.transparent,
+        border: Border.all(color: Colors.teal, width: 2),
       ),
     );
   }
@@ -163,23 +155,23 @@ class _RoomLockScreenState extends State<RoomLockScreen> {
       padding: const EdgeInsets.all(6),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(40),
         child: Container(
           width: 72,
-          height: 60,
+          height: 68,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: const Color(0xFF3A3F44),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFF55595E)),
+            color: Colors.teal.shade50,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.teal.shade100),
           ),
           child: icon != null
-              ? Icon(icon, color: Colors.white70)
+              ? Icon(icon, color: Colors.teal)
               : Text(
                   label,
                   style: const TextStyle(
                     fontSize: 24,
-                    color: Colors.white,
+                    color: Colors.teal,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -193,93 +185,88 @@ class _RoomLockScreenState extends State<RoomLockScreen> {
     return PopScope(
       canPop: false,
       child: Scaffold(
-      backgroundColor: const Color(0xFF2B2F33),
-      body: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: 24),
-            const Icon(
-              Icons.door_front_door_outlined,
-              size: 48,
-              color: Color(0xFFB71C1C),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              widget.roomName,
-              style: const TextStyle(
-                fontSize: 20,
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(widget.roomName),
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              const SizedBox(height: 24),
+              Icon(
+                Icons.lock_outline,
+                size: 48,
+                color: Colors.teal.shade300,
               ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'ДОМОФОН · ВВЕДИТЕ КОД КВАРТИРЫ',
-              style: TextStyle(fontSize: 11, color: Colors.white54, letterSpacing: 2),
-            ),
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(
-                4,
-                (index) => _dot(index < _entered.length),
+              const SizedBox(height: 8),
+              const Text(
+                'Квартира закрыта',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-            ),
-            const SizedBox(height: 12),
-            if (_checking)
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
-              )
-            else
-              SizedBox(
-                height: 18,
-                child: Text(
-                  _error ?? '',
-                  style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 13),
+              const SizedBox(height: 4),
+              const Text(
+                'Введите код из 4 цифр',
+                style: TextStyle(fontSize: 13, color: Colors.grey),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(
+                  4,
+                  (index) => _dot(index < _entered.length),
                 ),
               ),
-            const Spacer(),
-            SizedBox(
-              width: 264,
-              child: Column(
-                children: [
-                  for (final row in const <List<String>>[
-                    ['1', '2', '3'],
-                    ['4', '5', '6'],
-                    ['7', '8', '9'],
-                  ])
+              const SizedBox(height: 12),
+              if (_checking)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                SizedBox(
+                  height: 18,
+                  child: Text(
+                    _error ?? '',
+                    style: const TextStyle(color: Colors.red, fontSize: 13),
+                  ),
+                ),
+              const Spacer(),
+              SizedBox(
+                width: 264,
+                child: Column(
+                  children: [
+                    for (final row in const <List<String>>[
+                      ['1', '2', '3'],
+                      ['4', '5', '6'],
+                      ['7', '8', '9'],
+                    ])
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (final digit in row)
+                            _key(digit, onTap: () => _onDigit(digit)),
+                        ],
+                      ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        for (final digit in row)
-                          _key(digit, onTap: () => _onDigit(digit)),
+                        _key('', onTap: _forgotPin, icon: Icons.help_outline),
+                        _key('0', onTap: () => _onDigit('0')),
+                        _key('', onTap: _backspace, icon: Icons.backspace_outlined),
                       ],
                     ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _key('', onTap: _forgotPin, icon: Icons.help_outline),
-                      _key('0', onTap: () => _onDigit('0')),
-                      _key('', onTap: _backspace, icon: Icons.backspace_outlined),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            TextButton(
-              onPressed: _forgotPin,
-              child: const Text(
-                'Забыли код?',
-                style: TextStyle(color: Colors.white54),
+              TextButton(
+                onPressed: _forgotPin,
+                child: const Text('Забыли код?'),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
+              const SizedBox(height: 12),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

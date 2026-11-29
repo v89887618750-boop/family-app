@@ -190,13 +190,13 @@ class _HomeScreenState extends State<HomeScreen> {
           });
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home), label: 'Дом'),
+          NavigationDestination(icon: Icon(Icons.home), label: 'Главная'),
           NavigationDestination(icon: Icon(Icons.task), label: 'Дела'),
           NavigationDestination(icon: Icon(Icons.shopping_cart), label: 'Покупки'),
-          NavigationDestination(icon: Icon(Icons.family_restroom), label: 'Подъезд'),
-          NavigationDestination(icon: Icon(Icons.note), label: 'Объявления'),
+          NavigationDestination(icon: Icon(Icons.family_restroom), label: 'Семья'),
+          NavigationDestination(icon: Icon(Icons.note), label: 'Заметки'),
           NavigationDestination(icon: Icon(Icons.settings), label: 'Настройки'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Собрание'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Чат'),
         ],
       ),
     );

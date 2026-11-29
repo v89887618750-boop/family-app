@@ -1481,7 +1481,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ПОДЪЕЗД'),
+        title: const Text('Моя семья'),
         actions: [
           IconButton(
             tooltip: 'Фамильное древо',
