@@ -442,7 +442,7 @@ class _NotesScreenState extends State<NotesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Семейный блокнот'),
+        title: const Text('ОБЪЯВЛЕНИЯ'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(118),
           child: Column(

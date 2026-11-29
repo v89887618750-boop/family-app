@@ -4,6 +4,7 @@ import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../widgets/who_am_i.dart';
+import 'room_lock_screen.dart';
 import 'tasks_screen.dart';
 import 'purchases_screen.dart';
 import 'family_screen.dart';
@@ -40,6 +41,31 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _loadStartScreen();
     _maybeAskIdentity();
+    _checkRoomLock();
+  }
+
+  /// Если у квартиры стоит домофон — просим код при входе.
+  Future<void> _checkRoomLock() async {
+    final roomSyncId = await AppSettings.myRoomSyncId();
+    if (roomSyncId == null || roomSyncId.isEmpty) return;
+    if (RoomLock.unlocked) return;
+
+    final hasPin = await AppSettings.hasRoomPin(roomSyncId);
+    if (!hasPin || !mounted) return;
+
+    final roomName = await AppSettings.myRoomName() ?? 'Квартира';
+    if (!mounted) return;
+
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (context) => RoomLockScreen(
+          roomSyncId: roomSyncId,
+          roomName: roomName,
+        ),
+      ),
+    );
   }
 
   /// Если человек зарегистрировался на новом телефоне, но уже есть в древе
@@ -164,13 +190,13 @@ class _HomeScreenState extends State<HomeScreen> {
           });
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home), label: 'Главная'),
+          NavigationDestination(icon: Icon(Icons.home), label: 'Дом'),
           NavigationDestination(icon: Icon(Icons.task), label: 'Дела'),
           NavigationDestination(icon: Icon(Icons.shopping_cart), label: 'Покупки'),
-          NavigationDestination(icon: Icon(Icons.family_restroom), label: 'Семья'),
-          NavigationDestination(icon: Icon(Icons.note), label: 'Заметки'),
+          NavigationDestination(icon: Icon(Icons.family_restroom), label: 'Подъезд'),
+          NavigationDestination(icon: Icon(Icons.note), label: 'Объявления'),
           NavigationDestination(icon: Icon(Icons.settings), label: 'Настройки'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Чат'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Собрание'),
         ],
       ),
     );

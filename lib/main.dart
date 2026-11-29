@@ -278,20 +278,40 @@ class _FamilyListsAppState extends State<FamilyListsApp>
     }
 
     return MaterialApp(
-      title: 'Семейные списки',
+      title: 'Наш дом',
       debugShowCheckedModeBanner: false,
+      // Палитра «панельки»: бетон, серая плитка, ржавый акцент.
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFB71C1C),
+        ).copyWith(primary: const Color(0xFFB71C1C)),
         useMaterial3: true,
         brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFE7E2D8),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFDDD8CE),
+          foregroundColor: Color(0xFF2F2F2F),
+          elevation: 0,
+        ),
+        cardTheme: const CardTheme(
+          color: Color(0xFFF3EFE7),
+          elevation: 1,
+          margin: EdgeInsets.symmetric(vertical: 4),
+        ),
       ),
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.teal,
+          seedColor: const Color(0xFFB71C1C),
           brightness: Brightness.dark,
-        ),
+        ).copyWith(primary: const Color(0xFFE57373)),
         useMaterial3: true,
         brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF23272B),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF2C3034),
+          foregroundColor: Color(0xFFEDEAE4),
+          elevation: 0,
+        ),
       ),
       themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
       // Русская локализация нужна, чтобы календарь и выбор даты/времени

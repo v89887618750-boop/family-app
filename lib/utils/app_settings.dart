@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Все пользовательские настройки в одном месте.
@@ -37,6 +40,36 @@ class AppSettings {
   static const String _kRegisteredMemberSyncId = 'registered_member_sync_id';
 
   // --- Профиль, созданный при регистрации ---
+
+  /// Хранит не сам код, а его SHA-256: подсмотреть в настройках нельзя.
+  static String _pinKey(String roomSyncId) => 'room_pin_$roomSyncId';
+
+  static String hashPin(String pin) => sha256.convert(utf8.encode(pin)).toString();
+
+  /// Установлен ли «домофон» у квартиры.
+  static Future<bool> hasRoomPin(String? roomSyncId) async {
+    if (roomSyncId == null || roomSyncId.isEmpty) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_pinKey(roomSyncId));
+    return value != null && value.isNotEmpty;
+  }
+
+  static Future<bool> checkRoomPin(String? roomSyncId, String pin) async {
+    if (roomSyncId == null || roomSyncId.isEmpty) return true;
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString(_pinKey(roomSyncId));
+    if (stored == null || stored.isEmpty) return true;
+    return stored == hashPin(pin);
+  }
+
+  static Future<void> setRoomPin(String roomSyncId, String? pin) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (pin == null || pin.isEmpty) {
+      await prefs.remove(_pinKey(roomSyncId));
+    } else {
+      await prefs.setString(_pinKey(roomSyncId), hashPin(pin));
+    }
+  }
 
   static Future<String?> registeredMemberSyncId() async {
     final prefs = await SharedPreferences.getInstance();
