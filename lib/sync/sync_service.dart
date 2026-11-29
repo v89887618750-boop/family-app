@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -13,7 +13,7 @@ import '../utils/app_settings.dart';
 import '../utils/build_info.dart';
 import 'supabase_config.dart';
 
-/// Ошибка синхронизации с человекочитаемым текстом.
+/// РћС€РёР±РєР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё СЃ С‡РµР»РѕРІРµРєРѕС‡РёС‚Р°РµРјС‹Рј С‚РµРєСЃС‚РѕРј.
 class SyncException implements Exception {
   const SyncException(this.message);
 
@@ -23,7 +23,7 @@ class SyncException implements Exception {
   String toString() => message;
 }
 
-/// Результат одного цикла синхронизации.
+/// Р РµР·СѓР»СЊС‚Р°С‚ РѕРґРЅРѕРіРѕ С†РёРєР»Р° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
 class SyncResult {
   SyncResult({
     this.pulled = 0,
@@ -39,23 +39,23 @@ class SyncResult {
   bool get hadChanges => pulled > 0 || pushed > 0;
 }
 
-/// Синхронизация локальной SQLite-базы с Supabase.
+/// РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ Р»РѕРєР°Р»СЊРЅРѕР№ SQLite-Р±Р°Р·С‹ СЃ Supabase.
 ///
-/// Сознательно НЕ используется `supabase_flutter`: он тянет нативные плагины
-/// (app_links), которые ломают сборку на Flutter 3.24 / AGP 8.3.
-/// Здесь всё сделано на чистом HTTP — без единого нативного плагина:
-///   * вход/регистрация — Supabase Auth (`/auth/v1/token`, `/auth/v1/signup`);
-///   * данные          — PostgREST (`/rest/v1/family_data`).
+/// РЎРѕР·РЅР°С‚РµР»СЊРЅРѕ РќР• РёСЃРїРѕР»СЊР·СѓРµС‚СЃСЏ `supabase_flutter`: РѕРЅ С‚СЏРЅРµС‚ РЅР°С‚РёРІРЅС‹Рµ РїР»Р°РіРёРЅС‹
+/// (app_links), РєРѕС‚РѕСЂС‹Рµ Р»РѕРјР°СЋС‚ СЃР±РѕСЂРєСѓ РЅР° Flutter 3.24 / AGP 8.3.
+/// Р—РґРµСЃСЊ РІСЃС‘ СЃРґРµР»Р°РЅРѕ РЅР° С‡РёСЃС‚РѕРј HTTP вЂ” Р±РµР· РµРґРёРЅРѕРіРѕ РЅР°С‚РёРІРЅРѕРіРѕ РїР»Р°РіРёРЅР°:
+///   * РІС…РѕРґ/СЂРµРіРёСЃС‚СЂР°С†РёСЏ вЂ” Supabase Auth (`/auth/v1/token`, `/auth/v1/signup`);
+///   * РґР°РЅРЅС‹Рµ          вЂ” PostgREST (`/rest/v1/family_data`).
 ///
-/// Принцип синхронизации: локальная база главная, приложение работает офлайн.
-/// У каждой строки есть `sync_id` (UUID) и `updated_at` (мс epoch), которые
-/// проставляют SQLite-триггеры; удаления фиксируются в `sync_tombstones`.
-/// Конфликты решаются по принципу «побеждает более поздняя правка».
+/// РџСЂРёРЅС†РёРї СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё: Р»РѕРєР°Р»СЊРЅР°СЏ Р±Р°Р·Р° РіР»Р°РІРЅР°СЏ, РїСЂРёР»РѕР¶РµРЅРёРµ СЂР°Р±РѕС‚Р°РµС‚ РѕС„Р»Р°Р№РЅ.
+/// РЈ РєР°Р¶РґРѕР№ СЃС‚СЂРѕРєРё РµСЃС‚СЊ `sync_id` (UUID) Рё `updated_at` (РјСЃ epoch), РєРѕС‚РѕСЂС‹Рµ
+/// РїСЂРѕСЃС‚Р°РІР»СЏСЋС‚ SQLite-С‚СЂРёРіРіРµСЂС‹; СѓРґР°Р»РµРЅРёСЏ С„РёРєСЃРёСЂСѓСЋС‚СЃСЏ РІ `sync_tombstones`.
+/// РљРѕРЅС„Р»РёРєС‚С‹ СЂРµС€Р°СЋС‚СЃСЏ РїРѕ РїСЂРёРЅС†РёРїСѓ В«РїРѕР±РµР¶РґР°РµС‚ Р±РѕР»РµРµ РїРѕР·РґРЅСЏСЏ РїСЂР°РІРєР°В».
 class SyncService {
   static const String _remoteTable = 'family_data';
   static const Duration _timeout = Duration(seconds: 30);
 
-  // Ключи для хранения сессии между запусками.
+  // РљР»СЋС‡Рё РґР»СЏ С…СЂР°РЅРµРЅРёСЏ СЃРµСЃСЃРёРё РјРµР¶РґСѓ Р·Р°РїСѓСЃРєР°РјРё.
   static const String _kAccess = 'sb_access_token';
   static const String _kRefresh = 'sb_refresh_token';
   static const String _kExpires = 'sb_expires_at';
@@ -66,9 +66,9 @@ class SyncService {
   static int _expiresAtMs = 0;
   static String? _email;
 
-  /// Какие поля каждой таблицы попадают в облако.
-  /// Порядок таблиц в [DatabaseHelper.syncTables] важен: сначала те,
-  /// на которые ссылаются другие (birthdays → family_members → relations).
+  /// РљР°РєРёРµ РїРѕР»СЏ РєР°Р¶РґРѕР№ С‚Р°Р±Р»РёС†С‹ РїРѕРїР°РґР°СЋС‚ РІ РѕР±Р»Р°РєРѕ.
+  /// РџРѕСЂСЏРґРѕРє С‚Р°Р±Р»РёС† РІ [DatabaseHelper.syncTables] РІР°Р¶РµРЅ: СЃРЅР°С‡Р°Р»Р° С‚Рµ,
+  /// РЅР° РєРѕС‚РѕСЂС‹Рµ СЃСЃС‹Р»Р°СЋС‚СЃСЏ РґСЂСѓРіРёРµ (birthdays в†’ family_members в†’ relations).
   static const Map<String, List<String>> _payloadColumns = <String, List<String>>{
     'tasks': <String>[
       'title',
@@ -130,8 +130,8 @@ class SyncService {
     'meter_readings': <String>['reading_value', 'date'],
   };
 
-  /// Проверяет, относится ли запись к текущей комнате устройства.
-  /// Общие данные (древо, ДР, вишлист, категории, чат) проходят всегда.
+  /// РџСЂРѕРІРµСЂСЏРµС‚, РѕС‚РЅРѕСЃРёС‚СЃСЏ Р»Рё Р·Р°РїРёСЃСЊ Рє С‚РµРєСѓС‰РµР№ РєРѕРјРЅР°С‚Рµ СѓСЃС‚СЂРѕР№СЃС‚РІР°.
+  /// РћР±С‰РёРµ РґР°РЅРЅС‹Рµ (РґСЂРµРІРѕ, Р”Р , РІРёС€Р»РёСЃС‚, РєР°С‚РµРіРѕСЂРёРё, С‡Р°С‚) РїСЂРѕС…РѕРґСЏС‚ РІСЃРµРіРґР°.
   static Future<bool> _belongsToMyRoom(
     String table,
     Map<String, dynamic> payload,
@@ -140,7 +140,7 @@ class SyncService {
     if (!isScoped && table != 'notes') return true;
 
     final myRoom = await AppSettings.myRoomSyncId();
-    // Комната ещё не выбрана — показываем всё, чтобы не потерять данные.
+    // РљРѕРјРЅР°С‚Р° РµС‰С‘ РЅРµ РІС‹Р±СЂР°РЅР° вЂ” РїРѕРєР°Р·С‹РІР°РµРј РІСЃС‘, С‡С‚РѕР±С‹ РЅРµ РїРѕС‚РµСЂСЏС‚СЊ РґР°РЅРЅС‹Рµ.
     if (myRoom == null || myRoom.isEmpty) return true;
 
     if (table == 'notes') {
@@ -153,10 +153,10 @@ class SyncService {
   }
 
   // ---------------------------------------------------------------------------
-  // Инициализация и состояние сессии
+  // РРЅРёС†РёР°Р»РёР·Р°С†РёСЏ Рё СЃРѕСЃС‚РѕСЏРЅРёРµ СЃРµСЃСЃРёРё
   // ---------------------------------------------------------------------------
 
-  /// Загружает сохранённую сессию. Вызывается один раз в main().
+  /// Р—Р°РіСЂСѓР¶Р°РµС‚ СЃРѕС…СЂР°РЅС‘РЅРЅСѓСЋ СЃРµСЃСЃРёСЋ. Р’С‹Р·С‹РІР°РµС‚СЃСЏ РѕРґРёРЅ СЂР°Р· РІ main().
   static const String _kUrlOverride = 'sb_url_override';
   static const String _kKeyOverride = 'sb_key_override';
 
@@ -176,11 +176,11 @@ class SyncService {
     SupabaseConfig.ready = isConfigured;
   }
 
-  /// Адрес сервера: ручная настройка с телефона важнее значения из сборки.
+  /// РђРґСЂРµСЃ СЃРµСЂРІРµСЂР°: СЂСѓС‡РЅР°СЏ РЅР°СЃС‚СЂРѕР№РєР° СЃ С‚РµР»РµС„РѕРЅР° РІР°Р¶РЅРµРµ Р·РЅР°С‡РµРЅРёСЏ РёР· СЃР±РѕСЂРєРё.
   ///
-  /// Приводим к «базе»: убираем пробелы, хвостовые «/» и путь `/rest/v1`,
-  /// который часто копируют из Supabase (там он называется API URL).
-  /// Иначе запросы уходили бы на `/rest/v1/auth/v1/signup` и получали 404.
+  /// РџСЂРёРІРѕРґРёРј Рє В«Р±Р°Р·РµВ»: СѓР±РёСЂР°РµРј РїСЂРѕР±РµР»С‹, С…РІРѕСЃС‚РѕРІС‹Рµ В«/В» Рё РїСѓС‚СЊ `/rest/v1`,
+  /// РєРѕС‚РѕСЂС‹Р№ С‡Р°СЃС‚Рѕ РєРѕРїРёСЂСѓСЋС‚ РёР· Supabase (С‚Р°Рј РѕРЅ РЅР°Р·С‹РІР°РµС‚СЃСЏ API URL).
+  /// РРЅР°С‡Рµ Р·Р°РїСЂРѕСЃС‹ СѓС…РѕРґРёР»Рё Р±С‹ РЅР° `/rest/v1/auth/v1/signup` Рё РїРѕР»СѓС‡Р°Р»Рё 404.
   static String get effectiveUrl {
     var value = (_urlOverride ?? SupabaseConfig.url).trim();
 
@@ -196,37 +196,37 @@ class SyncService {
     return value;
   }
 
-  /// Anon/publishable-ключ: тоже можно переопределить на устройстве.
+  /// Anon/publishable-РєР»СЋС‡: С‚РѕР¶Рµ РјРѕР¶РЅРѕ РїРµСЂРµРѕРїСЂРµРґРµР»РёС‚СЊ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ.
   static String get effectiveAnonKey =>
       (_keyOverride ?? SupabaseConfig.anonKey).trim();
 
-  /// Проверяет адрес на «невидимые» проблемы, из-за которых DNS не находит
-  /// сервер: кириллические буквы вместо латинских (с/х/а/е/о выглядят так же),
-  /// пробелы, отсутствие https://.
+  /// РџСЂРѕРІРµСЂСЏРµС‚ Р°РґСЂРµСЃ РЅР° В«РЅРµРІРёРґРёРјС‹РµВ» РїСЂРѕР±Р»РµРјС‹, РёР·-Р·Р° РєРѕС‚РѕСЂС‹С… DNS РЅРµ РЅР°С…РѕРґРёС‚
+  /// СЃРµСЂРІРµСЂ: РєРёСЂРёР»Р»РёС‡РµСЃРєРёРµ Р±СѓРєРІС‹ РІРјРµСЃС‚Рѕ Р»Р°С‚РёРЅСЃРєРёС… (СЃ/С…/Р°/Рµ/Рѕ РІС‹РіР»СЏРґСЏС‚ С‚Р°Рє Р¶Рµ),
+  /// РїСЂРѕР±РµР»С‹, РѕС‚СЃСѓС‚СЃС‚РІРёРµ https://.
   ///
-  /// Возвращает текст проблемы или null, если адрес выглядит корректно.
+  /// Р’РѕР·РІСЂР°С‰Р°РµС‚ С‚РµРєСЃС‚ РїСЂРѕР±Р»РµРјС‹ РёР»Рё null, РµСЃР»Рё Р°РґСЂРµСЃ РІС‹РіР»СЏРґРёС‚ РєРѕСЂСЂРµРєС‚РЅРѕ.
   static String? validateUrl() {
     final url = effectiveUrl;
-    if (url.isEmpty) return 'Адрес сервера не задан.';
+    if (url.isEmpty) return 'РђРґСЂРµСЃ СЃРµСЂРІРµСЂР° РЅРµ Р·Р°РґР°РЅ.';
 
     for (var index = 0; index < url.length; index++) {
       final code = url.codeUnitAt(index);
       if (code > 127) {
         final char = url.substring(index, index + 1);
-        return 'В адресе нелатинский символ на позиции ${index + 1}: '
-            '«$char» (код $code). Часто это кириллица, похожая на латиницу. '
-            'Скопируйте адрес в Supabase кнопкой Copy и вставьте — '
-            'руками не набирайте.';
+        return 'Р’ Р°РґСЂРµСЃРµ РЅРµР»Р°С‚РёРЅСЃРєРёР№ СЃРёРјРІРѕР» РЅР° РїРѕР·РёС†РёРё ${index + 1}: '
+            'В«$charВ» (РєРѕРґ $code). Р§Р°СЃС‚Рѕ СЌС‚Рѕ РєРёСЂРёР»Р»РёС†Р°, РїРѕС…РѕР¶Р°СЏ РЅР° Р»Р°С‚РёРЅРёС†Сѓ. '
+            'РЎРєРѕРїРёСЂСѓР№С‚Рµ Р°РґСЂРµСЃ РІ Supabase РєРЅРѕРїРєРѕР№ Copy Рё РІСЃС‚Р°РІСЊС‚Рµ вЂ” '
+            'СЂСѓРєР°РјРё РЅРµ РЅР°Р±РёСЂР°Р№С‚Рµ.';
       }
     }
     if (url.contains(' ')) {
-      return 'В адресе есть пробел — уберите его.';
+      return 'Р’ Р°РґСЂРµСЃРµ РµСЃС‚СЊ РїСЂРѕР±РµР» вЂ” СѓР±РµСЂРёС‚Рµ РµРіРѕ.';
     }
     if (!url.startsWith('https://')) {
-      return 'Адрес должен начинаться с https://';
+      return 'РђРґСЂРµСЃ РґРѕР»Р¶РµРЅ РЅР°С‡РёРЅР°С‚СЊСЃСЏ СЃ https://';
     }
     if (!url.contains('.')) {
-      return 'Адрес выглядит неполным: нет домена.';
+      return 'РђРґСЂРµСЃ РІС‹РіР»СЏРґРёС‚ РЅРµРїРѕР»РЅС‹Рј: РЅРµС‚ РґРѕРјРµРЅР°.';
     }
     return null;
   }
@@ -236,26 +236,26 @@ class SyncService {
     if (problem != null) throw SyncException(problem);
   }
 
-  /// Короткий отпечаток адреса (SHA-256): позволяет сверить строку с эталоном
-  /// без чтения глазами — в том числе если буквы-двойники неразличимы.
+  /// РљРѕСЂРѕС‚РєРёР№ РѕС‚РїРµС‡Р°С‚РѕРє Р°РґСЂРµСЃР° (SHA-256): РїРѕР·РІРѕР»СЏРµС‚ СЃРІРµСЂРёС‚СЊ СЃС‚СЂРѕРєСѓ СЃ СЌС‚Р°Р»РѕРЅРѕРј
+  /// Р±РµР· С‡С‚РµРЅРёСЏ РіР»Р°Р·Р°РјРё вЂ” РІ С‚РѕРј С‡РёСЃР»Рµ РµСЃР»Рё Р±СѓРєРІС‹-РґРІРѕР№РЅРёРєРё РЅРµСЂР°Р·Р»РёС‡РёРјС‹.
   static String urlFingerprint() {
     final digest = sha256.convert(utf8.encode(effectiveUrl));
     return digest.toString().substring(0, 16);
   }
 
-  /// Диагностика связи: реальный запрос к серверу и полный текст ошибки.
-  /// Результат выводится в приложении и пересылается разработчику как есть.
+  /// Р”РёР°РіРЅРѕСЃС‚РёРєР° СЃРІСЏР·Рё: СЂРµР°Р»СЊРЅС‹Р№ Р·Р°РїСЂРѕСЃ Рє СЃРµСЂРІРµСЂСѓ Рё РїРѕР»РЅС‹Р№ С‚РµРєСЃС‚ РѕС€РёР±РєРё.
+  /// Р РµР·СѓР»СЊС‚Р°С‚ РІС‹РІРѕРґРёС‚СЃСЏ РІ РїСЂРёР»РѕР¶РµРЅРёРё Рё РїРµСЂРµСЃС‹Р»Р°РµС‚СЃСЏ СЂР°Р·СЂР°Р±РѕС‚С‡РёРєСѓ РєР°Рє РµСЃС‚СЊ.
   static Future<String> ping() async {
     final lines = <String>[
-      'Сборка: ${BuildInfo.tag}',
-      'Адрес: $effectiveUrl',
-      'Длина адреса: ${effectiveUrl.length}',
-      'Отпечаток адреса: ${urlFingerprint()}',
+      'РЎР±РѕСЂРєР°: ${BuildInfo.tag}',
+      'РђРґСЂРµСЃ: $effectiveUrl',
+      'Р”Р»РёРЅР° Р°РґСЂРµСЃР°: ${effectiveUrl.length}',
+      'РћС‚РїРµС‡Р°С‚РѕРє Р°РґСЂРµСЃР°: ${urlFingerprint()}',
     ];
 
     final problem = validateUrl();
     if (problem != null) {
-      lines.add('Проблема адреса: $problem');
+      lines.add('РџСЂРѕР±Р»РµРјР° Р°РґСЂРµСЃР°: $problem');
       return lines.join('\n');
     }
 
@@ -263,19 +263,19 @@ class SyncService {
       final response = await http
           .get(Uri.parse('$effectiveUrl/rest/v1/'), headers: _baseHeaders())
           .timeout(const Duration(seconds: 15));
-      lines.add('Связь есть. HTTP ${response.statusCode}');
+      lines.add('РЎРІСЏР·СЊ РµСЃС‚СЊ. HTTP ${response.statusCode}');
       final body = response.body;
-      lines.add(body.length > 240 ? '${body.substring(0, 240)}…' : body);
+      lines.add(body.length > 240 ? '${body.substring(0, 240)}вЂ¦' : body);
     } catch (e) {
-      lines.add('Исключение: ${e.runtimeType}');
+      lines.add('РСЃРєР»СЋС‡РµРЅРёРµ: ${e.runtimeType}');
       lines.add(e.toString());
     }
 
     return lines.join('\n');
   }
 
-  /// Явно задать адрес и ключ на устройстве — без пересборки APK.
-  /// Пустая строка сбрасывает переопределение.
+  /// РЇРІРЅРѕ Р·Р°РґР°С‚СЊ Р°РґСЂРµСЃ Рё РєР»СЋС‡ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ вЂ” Р±РµР· РїРµСЂРµСЃР±РѕСЂРєРё APK.
+  /// РџСѓСЃС‚Р°СЏ СЃС‚СЂРѕРєР° СЃР±СЂР°СЃС‹РІР°РµС‚ РїРµСЂРµРѕРїСЂРµРґРµР»РµРЅРёРµ.
   static Future<void> saveConnection({
     required String url,
     required String anonKey,
@@ -331,12 +331,12 @@ class SyncService {
   }
 
   // ---------------------------------------------------------------------------
-  // Аккаунт семьи (один общий логин на всю семью)
+  // РђРєРєР°СѓРЅС‚ СЃРµРјСЊРё (РѕРґРёРЅ РѕР±С‰РёР№ Р»РѕРіРёРЅ РЅР° РІСЃСЋ СЃРµРјСЊСЋ)
   // ---------------------------------------------------------------------------
 
   static Future<void> signIn(String email, String password) async {
     if (!isConfigured) {
-      throw const SyncException('Синхронизация не настроена на этой сборке.');
+      throw const SyncException('РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ РЅРµ РЅР°СЃС‚СЂРѕРµРЅР° РЅР° СЌС‚РѕР№ СЃР±РѕСЂРєРµ.');
     }
     final uri = Uri.parse('${effectiveUrl}/auth/v1/token?grant_type=password');
     _ensureUrlValid();
@@ -359,7 +359,7 @@ class SyncService {
 
   static Future<void> signUp(String email, String password) async {
     if (!isConfigured) {
-      throw const SyncException('Синхронизация не настроена на этой сборке.');
+      throw const SyncException('РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ РЅРµ РЅР°СЃС‚СЂРѕРµРЅР° РЅР° СЌС‚РѕР№ СЃР±РѕСЂРєРµ.');
     }
     final uri = Uri.parse('${effectiveUrl}/auth/v1/signup');
     _ensureUrlValid();
@@ -379,9 +379,9 @@ class SyncService {
     _applyAuthResponse(
       response,
       fallbackEmail: email.trim(),
-      missingTokenHint: 'Аккаунт создан, но Supabase требует подтверждение '
-          'почты. В Supabase откройте Authentication → Sign In / Up → Email '
-          'и выключите «Confirm email», затем войдите.',
+      missingTokenHint: 'РђРєРєР°СѓРЅС‚ СЃРѕР·РґР°РЅ, РЅРѕ Supabase С‚СЂРµР±СѓРµС‚ РїРѕРґС‚РІРµСЂР¶РґРµРЅРёРµ '
+          'РїРѕС‡С‚С‹. Р’ Supabase РѕС‚РєСЂРѕР№С‚Рµ Authentication в†’ Sign In / Up в†’ Email '
+          'Рё РІС‹РєР»СЋС‡РёС‚Рµ В«Confirm emailВ», Р·Р°С‚РµРј РІРѕР№РґРёС‚Рµ.',
     );
     await _persistSession();
   }
@@ -394,13 +394,13 @@ class SyncService {
     await _persistSession();
   }
 
-  /// Меняет пароль вошедшего пользователя (Supabase Auth).
+  /// РњРµРЅСЏРµС‚ РїР°СЂРѕР»СЊ РІРѕС€РµРґС€РµРіРѕ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ (Supabase Auth).
   static Future<void> changePassword(String newPassword) async {
     if (!isConfigured) {
-      throw const SyncException('Синхронизация не настроена');
+      throw const SyncException('РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ РЅРµ РЅР°СЃС‚СЂРѕРµРЅР°');
     }
     if ((_accessToken ?? '').isEmpty) {
-      throw const SyncException('Сначала войдите в аккаунт семьи');
+      throw const SyncException('РЎРЅР°С‡Р°Р»Р° РІРѕР№РґРёС‚Рµ РІ Р°РєРєР°СѓРЅС‚ СЃРµРјСЊРё');
     }
 
     final response = await http
@@ -417,15 +417,15 @@ class SyncService {
     final message = body['msg'] ?? body['error_description'] ?? body['message'];
     throw SyncException(
       message is String && message.isNotEmpty
-          ? 'Не удалось сменить пароль: $message'
-          : 'Не удалось сменить пароль (код ${response.statusCode})',
+          ? 'РќРµ СѓРґР°Р»РѕСЃСЊ СЃРјРµРЅРёС‚СЊ РїР°СЂРѕР»СЊ: $message'
+          : 'РќРµ СѓРґР°Р»РѕСЃСЊ СЃРјРµРЅРёС‚СЊ РїР°СЂРѕР»СЊ (РєРѕРґ ${response.statusCode})',
     );
   }
 
-  /// Просит Supabase отправить письмо для восстановления пароля.
+  /// РџСЂРѕСЃРёС‚ Supabase РѕС‚РїСЂР°РІРёС‚СЊ РїРёСЃСЊРјРѕ РґР»СЏ РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёСЏ РїР°СЂРѕР»СЏ.
   static Future<void> requestPasswordReset(String email) async {
     if (!isConfigured) {
-      throw const SyncException('Синхронизация не настроена');
+      throw const SyncException('РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ РЅРµ РЅР°СЃС‚СЂРѕРµРЅР°');
     }
 
     final response = await http
@@ -442,8 +442,8 @@ class SyncService {
     final message = body['msg'] ?? body['error_description'] ?? body['message'];
     throw SyncException(
       message is String && message.isNotEmpty
-          ? 'Письмо не отправлено: $message'
-          : 'Письмо не отправлено (код ${response.statusCode})',
+          ? 'РџРёСЃСЊРјРѕ РЅРµ РѕС‚РїСЂР°РІР»РµРЅРѕ: $message'
+          : 'РџРёСЃСЊРјРѕ РЅРµ РѕС‚РїСЂР°РІР»РµРЅРѕ (РєРѕРґ ${response.statusCode})',
     );
   }
 
@@ -464,11 +464,11 @@ class SyncService {
     };
   }
 
-  /// Загружает файл (фото, гифку) в публичный bucket «chat» Supabase
-  /// Storage и возвращает ссылку вида .../object/public/chat/xxx.jpg.
+  /// Р—Р°РіСЂСѓР¶Р°РµС‚ С„Р°Р№Р» (С„РѕС‚Рѕ, РіРёС„РєСѓ) РІ РїСѓР±Р»РёС‡РЅС‹Р№ bucket В«chatВ» Supabase
+  /// Storage Рё РІРѕР·РІСЂР°С‰Р°РµС‚ СЃСЃС‹Р»РєСѓ РІРёРґР° .../object/public/chat/xxx.jpg.
   ///
-  /// Возвращает null, если не настроено облако или bucket ещё не создан —
-  /// тогда сообщение останется с локальной копией картинки.
+  /// Р’РѕР·РІСЂР°С‰Р°РµС‚ null, РµСЃР»Рё РЅРµ РЅР°СЃС‚СЂРѕРµРЅРѕ РѕР±Р»Р°РєРѕ РёР»Рё bucket РµС‰С‘ РЅРµ СЃРѕР·РґР°РЅ вЂ”
+  /// С‚РѕРіРґР° СЃРѕРѕР±С‰РµРЅРёРµ РѕСЃС‚Р°РЅРµС‚СЃСЏ СЃ Р»РѕРєР°Р»СЊРЅРѕР№ РєРѕРїРёРµР№ РєР°СЂС‚РёРЅРєРё.
   static Future<String?> uploadChatFile(
     File file, {
     String? contentType,
@@ -529,8 +529,8 @@ class SyncService {
       if (token is! String || token.isEmpty) {
         throw SyncException(
           missingTokenHint ??
-              'Supabase не вернул токен доступа. Включено подтверждение почты? '
-                  'Выключите «Confirm email» в Authentication → Sign In / Up.',
+              'Supabase РЅРµ РІРµСЂРЅСѓР» С‚РѕРєРµРЅ РґРѕСЃС‚СѓРїР°. Р’РєР»СЋС‡РµРЅРѕ РїРѕРґС‚РІРµСЂР¶РґРµРЅРёРµ РїРѕС‡С‚С‹? '
+                  'Р’С‹РєР»СЋС‡РёС‚Рµ В«Confirm emailВ» РІ Authentication в†’ Sign In / Up.',
         );
       }
 
@@ -573,34 +573,34 @@ class SyncService {
     final text = raw is String ? raw : '';
 
     if (text.contains('Invalid login credentials')) {
-      return 'Неверный e-mail или пароль.';
+      return 'РќРµРІРµСЂРЅС‹Р№ e-mail РёР»Рё РїР°СЂРѕР»СЊ.';
     }
     if (text.contains('already registered') ||
         text.contains('User already registered')) {
-      return 'Такая почта уже зарегистрирована — нажмите «Войти» с этим паролем.';
+      return 'РўР°РєР°СЏ РїРѕС‡С‚Р° СѓР¶Рµ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅР° вЂ” РЅР°Р¶РјРёС‚Рµ В«Р’РѕР№С‚РёВ» СЃ СЌС‚РёРј РїР°СЂРѕР»РµРј.';
     }
     if (text.contains('Password should be')) {
-      return 'Слишком простой пароль: нужно не меньше 6 символов.';
+      return 'РЎР»РёС€РєРѕРј РїСЂРѕСЃС‚РѕР№ РїР°СЂРѕР»СЊ: РЅСѓР¶РЅРѕ РЅРµ РјРµРЅСЊС€Рµ 6 СЃРёРјРІРѕР»РѕРІ.';
     }
     if (text.contains('Email not confirmed')) {
-      return 'Почта не подтверждена. Отключите «Confirm email» в Supabase.';
+      return 'РџРѕС‡С‚Р° РЅРµ РїРѕРґС‚РІРµСЂР¶РґРµРЅР°. РћС‚РєР»СЋС‡РёС‚Рµ В«Confirm emailВ» РІ Supabase.';
     }
     if (text.contains('Invalid API key') || response.statusCode == 401) {
-      return 'Неверный anon-ключ (SUPABASE_ANON_KEY). Проверьте секрет в GitHub.';
+      return 'РќРµРІРµСЂРЅС‹Р№ anon-РєР»СЋС‡ (SUPABASE_ANON_KEY). РџСЂРѕРІРµСЂСЊС‚Рµ СЃРµРєСЂРµС‚ РІ GitHub.';
     }
 
     if (text.isNotEmpty) return text;
-    return 'Ошибка ${response.statusCode}. Проверьте SUPABASE_URL и anon-ключ.';
+    return 'РћС€РёР±РєР° ${response.statusCode}. РџСЂРѕРІРµСЂСЊС‚Рµ SUPABASE_URL Рё anon-РєР»СЋС‡.';
   }
 
   // ---------------------------------------------------------------------------
-  // Обмен данными
+  // РћР±РјРµРЅ РґР°РЅРЅС‹РјРё
   // ---------------------------------------------------------------------------
 
-  /// Полный цикл: забрать облако → отправить локальные изменения.
+  /// РџРѕР»РЅС‹Р№ С†РёРєР»: Р·Р°Р±СЂР°С‚СЊ РѕР±Р»Р°РєРѕ в†’ РѕС‚РїСЂР°РІРёС‚СЊ Р»РѕРєР°Р»СЊРЅС‹Рµ РёР·РјРµРЅРµРЅРёСЏ.
   static Future<SyncResult> syncAll({bool full = false}) async {
     if (!isSignedIn) {
-      throw const SyncException('Сначала войдите в аккаунт семьи.');
+      throw const SyncException('РЎРЅР°С‡Р°Р»Р° РІРѕР№РґРёС‚Рµ РІ Р°РєРєР°СѓРЅС‚ СЃРµРјСЊРё.');
     }
     _ensureUrlValid();
 
@@ -616,8 +616,8 @@ class SyncService {
     return SyncResult(pulled: pulled, pushed: pushed, errors: errors);
   }
 
-  /// Тихая автосинхронизация: выполняется после запуска приложения и при
-  /// возврате в него. Ошибки не показываются, ручная кнопка остаётся.
+  /// РўРёС…Р°СЏ Р°РІС‚РѕСЃРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ: РІС‹РїРѕР»РЅСЏРµС‚СЃСЏ РїРѕСЃР»Рµ Р·Р°РїСѓСЃРєР° РїСЂРёР»РѕР¶РµРЅРёСЏ Рё РїСЂРё
+  /// РІРѕР·РІСЂР°С‚Рµ РІ РЅРµРіРѕ. РћС€РёР±РєРё РЅРµ РїРѕРєР°Р·С‹РІР°СЋС‚СЃСЏ, СЂСѓС‡РЅР°СЏ РєРЅРѕРїРєР° РѕСЃС‚Р°С‘С‚СЃСЏ.
   static Future<void> autoSync() async {
     if (!isSignedIn) return;
     try {
@@ -626,11 +626,11 @@ class SyncService {
         AppEvents.dataChanged();
       }
     } catch (_) {
-      // автосинхронизация не должна мешать работе приложения
+      // Р°РІС‚РѕСЃРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ РЅРµ РґРѕР»Р¶РЅР° РјРµС€Р°С‚СЊ СЂР°Р±РѕС‚Рµ РїСЂРёР»РѕР¶РµРЅРёСЏ
     }
   }
 
-  /// Сбрасывает прогресс — следующий обмен пойдёт «с нуля».
+  /// РЎР±СЂР°СЃС‹РІР°РµС‚ РїСЂРѕРіСЂРµСЃСЃ вЂ” СЃР»РµРґСѓСЋС‰РёР№ РѕР±РјРµРЅ РїРѕР№РґС‘С‚ В«СЃ РЅСѓР»СЏВ».
   static Future<void> resetProgress() async {
     final db = await DatabaseHelper.instance.database;
     await _writeMeta(db, 'last_pull', 0);
@@ -639,7 +639,7 @@ class SyncService {
 
   static Future<void> _refreshIfNeeded() async {
     if ((_accessToken ?? '').isEmpty) {
-      throw const SyncException('Нужно войти в аккаунт семьи.');
+      throw const SyncException('РќСѓР¶РЅРѕ РІРѕР№С‚Рё РІ Р°РєРєР°СѓРЅС‚ СЃРµРјСЊРё.');
     }
 
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -648,7 +648,7 @@ class SyncService {
     final refresh = _refreshToken;
     if (refresh == null || refresh.isEmpty) {
       await signOut();
-      throw const SyncException('Сессия истекла — войдите заново.');
+      throw const SyncException('РЎРµСЃСЃРёСЏ РёСЃС‚РµРєР»Р° вЂ” РІРѕР№РґРёС‚Рµ Р·Р°РЅРѕРІРѕ.');
     }
 
     final uri =
@@ -668,12 +668,15 @@ class SyncService {
     _applyAuthResponse(
       response,
       fallbackEmail: _email ?? '',
-      missingTokenHint: 'Не удалось продлить сессию — войдите заново.',
+      missingTokenHint: 'РќРµ СѓРґР°Р»РѕСЃСЊ РїСЂРѕРґР»РёС‚СЊ СЃРµСЃСЃРёСЋ вЂ” РІРѕР№РґРёС‚Рµ Р·Р°РЅРѕРІРѕ.',
     );
     await _persistSession();
   }
 
   static Future<int> _pull(Database db, int since, List<String> errors) async {
+    // Комната из настроек могла исчезнуть (слияние комнат) — чиним заранее.\r
+    await _ensureRoomSelected(db);
+
     var processed = 0;
 
     try {
@@ -707,7 +710,7 @@ class SyncService {
         try {
           await _applyRemoteRow(db, row);
         } catch (e) {
-          errors.add('Получение: $e');
+          errors.add('РџРѕР»СѓС‡РµРЅРёРµ: $e');
         }
         final updated = row['updated_at'];
         if (updated is int && updated > maxUpdated) maxUpdated = updated;
@@ -723,9 +726,9 @@ class SyncService {
     return processed;
   }
 
-  /// На новом устройстве комната ещё не выбрана. После синхронизации
-  /// подставляем комнату, к которой относится больше всего дел, иначе
-  /// фильтр по комнате спрячет приехавшие из облака записи.
+  /// РќР° РЅРѕРІРѕРј СѓСЃС‚СЂРѕР№СЃС‚РІРµ РєРѕРјРЅР°С‚Р° РµС‰С‘ РЅРµ РІС‹Р±СЂР°РЅР°. РџРѕСЃР»Рµ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё
+  /// РїРѕРґСЃС‚Р°РІР»СЏРµРј РєРѕРјРЅР°С‚Сѓ, Рє РєРѕС‚РѕСЂРѕР№ РѕС‚РЅРѕСЃРёС‚СЃСЏ Р±РѕР»СЊС€Рµ РІСЃРµРіРѕ РґРµР», РёРЅР°С‡Рµ
+  /// С„РёР»СЊС‚СЂ РїРѕ РєРѕРјРЅР°С‚Рµ СЃРїСЂСЏС‡РµС‚ РїСЂРёРµС…Р°РІС€РёРµ РёР· РѕР±Р»Р°РєР° Р·Р°РїРёСЃРё.
   static Future<void> _ensureRoomSelected(Database db) async {
     final rooms = await db.query('rooms', orderBy: 'id ASC');
     if (rooms.isEmpty) return;
@@ -757,15 +760,48 @@ class SyncService {
   }
 
   static Future<int> _push(Database db, int since, List<String> errors) async {
-    final outgoing = <Map<String, dynamic>>[];
+    // Перед отправкой проверяем, что комната из настроек существует.\r
+    await _ensureRoomSelected(db);
+
+    final collected = <Map<String, dynamic>>[];
 
     try {
       for (final table in DatabaseHelper.syncTables) {
-        await _collectLocalChanges(db, table, since, outgoing);
+        await _collectLocalChanges(db, table, since, collected);
       }
-      await _collectTombstones(db, since, outgoing);
+      await _collectTombstones(db, since, collected);
 
-      if (outgoing.isEmpty) return 0;
+      if (collected.isEmpty) return 0;
+
+      // Postgres РЅРµ СЂР°Р·СЂРµС€Р°РµС‚ РґРІР°Р¶РґС‹ РѕР±РЅРѕРІР»СЏС‚СЊ РѕРґРЅСѓ СЃС‚СЂРѕРєСѓ РІ РѕРґРЅРѕРј Р·Р°РїСЂРѕСЃРµ
+      // (В«ON CONFLICT DO UPDATE command cannot affect row a second timeВ»).
+      // РўР°РєРѕРµ СЃР»СѓС‡Р°РµС‚СЃСЏ, РµСЃР»Рё РІ Р±Р°Р·Рµ РѕСЃС‚Р°Р»РёСЃСЊ РґРІРµ Р·Р°РїРёСЃРё СЃ РѕРґРёРЅР°РєРѕРІС‹Рј sync_id:
+      // РѕС‚РїСЂР°РІР»СЏРµРј РїРѕ РѕРґРЅРѕР№ вЂ” СЃР°РјСѓСЋ СЃРІРµР¶СѓСЋ.
+      final bySyncId = <String, Map<String, dynamic>>{};
+      for (final item in collected) {
+        final key = item['sync_id'];
+        if (key is! String || key.isEmpty) continue;
+        final existing = bySyncId[key];
+        if (existing == null) {
+          bySyncId[key] = item;
+          continue;
+        }
+        final existingTime = existing['updated_at'];
+        final newTime = item['updated_at'];
+        final existingDeleted = existing['deleted'] == true;
+        final newDeleted = item['deleted'] == true;
+        // РЈРґР°Р»РµРЅРёРµ РІР°Р¶РЅРµРµ РёР·РјРµРЅРµРЅРёСЏ, РёРЅР°С‡Рµ Р±РѕР»РµРµ СЃРІРµР¶Р°СЏ РїСЂР°РІРєР°.
+        if (newDeleted && !existingDeleted) {
+          bySyncId[key] = item;
+        } else if (newDeleted == existingDeleted &&
+            newTime is int &&
+            existingTime is int &&
+            newTime > existingTime) {
+          bySyncId[key] = item;
+        }
+      }
+
+      final outgoing = bySyncId.values.toList();
 
       await _refreshIfNeeded();
 
@@ -813,29 +849,29 @@ class SyncService {
     }
   }
 
-  /// Понятный текст для сетевых ошибок (DNS, таймаут, отказ подключения).
-  /// В сообщение всегда попадает адрес, с которым шла попытка — чтобы
-  /// опечатку в URL было видно сразу.
+  /// РџРѕРЅСЏС‚РЅС‹Р№ С‚РµРєСЃС‚ РґР»СЏ СЃРµС‚РµРІС‹С… РѕС€РёР±РѕРє (DNS, С‚Р°Р№РјР°СѓС‚, РѕС‚РєР°Р· РїРѕРґРєР»СЋС‡РµРЅРёСЏ).
+  /// Р’ СЃРѕРѕР±С‰РµРЅРёРµ РІСЃРµРіРґР° РїРѕРїР°РґР°РµС‚ Р°РґСЂРµСЃ, СЃ РєРѕС‚РѕСЂС‹Рј С€Р»Р° РїРѕРїС‹С‚РєР° вЂ” С‡С‚РѕР±С‹
+  /// РѕРїРµС‡Р°С‚РєСѓ РІ URL Р±С‹Р»Рѕ РІРёРґРЅРѕ СЃСЂР°Р·Сѓ.
   static String _networkErrorText(Object error) {
     final text = error.toString();
 
     if (text.contains('Failed host lookup') ||
         text.contains('No address associated') ||
         text.contains('nodename nor servname')) {
-      return 'Не удалось найти сервер по адресу "${effectiveUrl}". '
-          'Проверьте адрес (частая причина — опечатка в project ref).';
+      return 'РќРµ СѓРґР°Р»РѕСЃСЊ РЅР°Р№С‚Рё СЃРµСЂРІРµСЂ РїРѕ Р°РґСЂРµСЃСѓ "${effectiveUrl}". '
+          'РџСЂРѕРІРµСЂСЊС‚Рµ Р°РґСЂРµСЃ (С‡Р°СЃС‚Р°СЏ РїСЂРёС‡РёРЅР° вЂ” РѕРїРµС‡Р°С‚РєР° РІ project ref).';
     }
     if (text.contains('Connection refused')) {
-      return 'Сервер отклонил подключение: ${effectiveUrl}';
+      return 'РЎРµСЂРІРµСЂ РѕС‚РєР»РѕРЅРёР» РїРѕРґРєР»СЋС‡РµРЅРёРµ: ${effectiveUrl}';
     }
     if (text.contains('Timeout')) {
-      return 'Сервер не ответил за 30 секунд: ${effectiveUrl}';
+      return 'РЎРµСЂРІРµСЂ РЅРµ РѕС‚РІРµС‚РёР» Р·Р° 30 СЃРµРєСѓРЅРґ: ${effectiveUrl}';
     }
     if (text.contains('SocketException') || text.contains('ClientException')) {
-      return 'Нет связи с сервером "${effectiveUrl}". '
-          'Проверьте интернет и адрес.';
+      return 'РќРµС‚ СЃРІСЏР·Рё СЃ СЃРµСЂРІРµСЂРѕРј "${effectiveUrl}". '
+          'РџСЂРѕРІРµСЂСЊС‚Рµ РёРЅС‚РµСЂРЅРµС‚ Рё Р°РґСЂРµСЃ.';
     }
-    return 'Ошибка сети: $text';
+    return 'РћС€РёР±РєР° СЃРµС‚Рё: $text';
   }
 
   static String _restErrorText(http.Response response) {
@@ -844,22 +880,22 @@ class SyncService {
     final text = raw is String ? raw : '';
 
     if (response.statusCode == 401 || response.statusCode == 403) {
-      return 'Нет доступа к данным: войдите в аккаунт заново.';
+      return 'РќРµС‚ РґРѕСЃС‚СѓРїР° Рє РґР°РЅРЅС‹Рј: РІРѕР№РґРёС‚Рµ РІ Р°РєРєР°СѓРЅС‚ Р·Р°РЅРѕРІРѕ.';
     }
     if (response.statusCode == 404) {
-      return 'Таблица family_data не найдена. Выполните supabase/schema.sql '
-          'в Supabase → SQL Editor.';
+      return 'РўР°Р±Р»РёС†Р° family_data РЅРµ РЅР°Р№РґРµРЅР°. Р’С‹РїРѕР»РЅРёС‚Рµ supabase/schema.sql '
+          'РІ Supabase в†’ SQL Editor.';
     }
     if (text.contains('row-level security') ||
         text.contains('new row violates row-level security')) {
-      return 'RLS заблокировал запись. Проверьте политики из supabase/schema.sql.';
+      return 'RLS Р·Р°Р±Р»РѕРєРёСЂРѕРІР°Р» Р·Р°РїРёСЃСЊ. РџСЂРѕРІРµСЂСЊС‚Рµ РїРѕР»РёС‚РёРєРё РёР· supabase/schema.sql.';
     }
     if (text.isNotEmpty) return text;
-    return 'Ошибка ${response.statusCode} при обращении к облаку.';
+    return 'РћС€РёР±РєР° ${response.statusCode} РїСЂРё РѕР±СЂР°С‰РµРЅРёРё Рє РѕР±Р»Р°РєСѓ.';
   }
 
   // ---------------------------------------------------------------------------
-  // Сборка исходящих строк
+  // РЎР±РѕСЂРєР° РёСЃС…РѕРґСЏС‰РёС… СЃС‚СЂРѕРє
   // ---------------------------------------------------------------------------
 
   static Future<void> _collectLocalChanges(
@@ -883,8 +919,8 @@ class SyncService {
         payload[column] = row[column];
       }
 
-      // Внешние ключи передаём как sync_id связанной записи:
-      // локальные INTEGER id на разных устройствах разные, а sync_id — общий.
+      // Р’РЅРµС€РЅРёРµ РєР»СЋС‡Рё РїРµСЂРµРґР°С‘Рј РєР°Рє sync_id СЃРІСЏР·Р°РЅРЅРѕР№ Р·Р°РїРёСЃРё:
+      // Р»РѕРєР°Р»СЊРЅС‹Рµ INTEGER id РЅР° СЂР°Р·РЅС‹С… СѓСЃС‚СЂРѕР№СЃС‚РІР°С… СЂР°Р·РЅС‹Рµ, Р° sync_id вЂ” РѕР±С‰РёР№.
       if (table == 'family_members') {
         payload['birthday_sync_id'] =
             await _syncIdFor(db, 'birthdays', row['birthday_id']);
@@ -898,7 +934,7 @@ class SyncService {
             await _syncIdFor(db, 'family_members', row['b_id']);
       }
 
-      // Отправляем только «своё»: записи своей комнаты и общие данные.
+      // РћС‚РїСЂР°РІР»СЏРµРј С‚РѕР»СЊРєРѕ В«СЃРІРѕС‘В»: Р·Р°РїРёСЃРё СЃРІРѕРµР№ РєРѕРјРЅР°С‚С‹ Рё РѕР±С‰РёРµ РґР°РЅРЅС‹Рµ.
       if (!await _belongsToMyRoom(table, payload)) continue;
 
       out.add(<String, dynamic>{
@@ -938,7 +974,7 @@ class SyncService {
   }
 
   // ---------------------------------------------------------------------------
-  // Применение входящих строк
+  // РџСЂРёРјРµРЅРµРЅРёРµ РІС…РѕРґСЏС‰РёС… СЃС‚СЂРѕРє
   // ---------------------------------------------------------------------------
 
   static Future<void> _applyRemoteRow(
@@ -952,7 +988,17 @@ class SyncService {
 
     final local = await _findLocalBySyncId(db, table, syncId);
 
-    // Удаление с другого устройства.
+    // Р§РёСЃС‚РёРј Р»РѕРєР°Р»СЊРЅС‹Рµ РєРѕРїРёРё СЃ С‚РµРј Р¶Рµ sync_id (РїРѕСЏРІР»СЏР»РёСЃСЊ РїРѕСЃР»Рµ СЃС‚Р°СЂС‹С… СЃР±РѕСЂРѕРє):
+    // РёРЅР°С‡Рµ РѕРґРЅР° Рё С‚Р° Р¶Рµ СЃС‚СЂРѕРєР° РїСЂРёРµР·Р¶Р°РµС‚ РґРІР°Р¶РґС‹ Рё Р»РѕРјР°РµС‚ РѕС‚РїСЂР°РІРєСѓ РІ РѕР±Р»Р°РєРѕ.
+    if (local != null) {
+      await db.delete(
+        table,
+        where: 'sync_id = ? AND id != ?',
+        whereArgs: [syncId, local['id']],
+      );
+    }
+
+    // РЈРґР°Р»РµРЅРёРµ СЃ РґСЂСѓРіРѕРіРѕ СѓСЃС‚СЂРѕР№СЃС‚РІР°.
     if (remoteRow['deleted'] == true) {
       if (local != null) {
         await db.delete(table, where: 'id = ?', whereArgs: [local['id']]);
@@ -968,7 +1014,7 @@ class SyncService {
             ? Map<String, dynamic>.from(payloadRaw)
             : const <String, dynamic>{});
 
-    // Записи чужих комнат к нам не применяем — они не для этого устройства.
+    // Р—Р°РїРёСЃРё С‡СѓР¶РёС… РєРѕРјРЅР°С‚ Рє РЅР°Рј РЅРµ РїСЂРёРјРµРЅСЏРµРј вЂ” РѕРЅРё РЅРµ РґР»СЏ СЌС‚РѕРіРѕ СѓСЃС‚СЂРѕР№СЃС‚РІР°.
     if (!await _belongsToMyRoom(table, payload)) return;
 
     final values = <String, dynamic>{};
@@ -978,13 +1024,13 @@ class SyncService {
       }
     }
 
-    // Внешние ключи: sync_id → локальный id.
+    // Р’РЅРµС€РЅРёРµ РєР»СЋС‡Рё: sync_id в†’ Р»РѕРєР°Р»СЊРЅС‹Р№ id.
     if (table == 'family_members') {
       values['birthday_id'] =
           await _localIdFor(db, 'birthdays', payload['birthday_sync_id']);
     } else if (table == 'meter_readings') {
       final taskId = await _localIdFor(db, 'tasks', payload['task_sync_id']);
-      if (taskId == null) return; // без задачи показание бессмысленно
+      if (taskId == null) return; // Р±РµР· Р·Р°РґР°С‡Рё РїРѕРєР°Р·Р°РЅРёРµ Р±РµСЃСЃРјС‹СЃР»РµРЅРЅРѕ
       values['task_id'] = taskId;
     } else if (table == 'relations') {
       final aId = await _localIdFor(db, 'family_members', payload['a_sync_id']);
@@ -998,9 +1044,9 @@ class SyncService {
       values['sync_id'] = syncId;
       values['updated_at'] = timestamp > 0 ? timestamp : 1;
 
-      // У категорий уникально имя: на разных устройствах одна и та же
-      // категория имеет разные sync_id. Ищем совпадение по имени, иначе
-      // INSERT упадёт на UNIQUE constraint.
+      // РЈ РєР°С‚РµРіРѕСЂРёР№ СѓРЅРёРєР°Р»СЊРЅРѕ РёРјСЏ: РЅР° СЂР°Р·РЅС‹С… СѓСЃС‚СЂРѕР№СЃС‚РІР°С… РѕРґРЅР° Рё С‚Р° Р¶Рµ
+      // РєР°С‚РµРіРѕСЂРёСЏ РёРјРµРµС‚ СЂР°Р·РЅС‹Рµ sync_id. РС‰РµРј СЃРѕРІРїР°РґРµРЅРёРµ РїРѕ РёРјРµРЅРё, РёРЅР°С‡Рµ
+      // INSERT СѓРїР°РґС‘С‚ РЅР° UNIQUE constraint.
       if (table == 'categories') {
         final name = values['name'];
         if (name is String && name.isNotEmpty) {
@@ -1011,7 +1057,7 @@ class SyncService {
             limit: 1,
           );
           if (byName.isNotEmpty) {
-            // Присваиваем общей записи идентификатор из облака.
+            // РџСЂРёСЃРІР°РёРІР°РµРј РѕР±С‰РµР№ Р·Р°РїРёСЃРё РёРґРµРЅС‚РёС„РёРєР°С‚РѕСЂ РёР· РѕР±Р»Р°РєР°.
             await db.update(
               'categories',
               <String, dynamic>{
@@ -1026,15 +1072,15 @@ class SyncService {
         }
       }
 
-      // REPLACE, а не INSERT: у связей уникальна тройка «кто-кому-тип».
-      // Иначе приезд из облака падал бы на конфликте.
+      // REPLACE, Р° РЅРµ INSERT: Сѓ СЃРІСЏР·РµР№ СѓРЅРёРєР°Р»СЊРЅР° С‚СЂРѕР№РєР° В«РєС‚Рѕ-РєРѕРјСѓ-С‚РёРїВ».
+      // РРЅР°С‡Рµ РїСЂРёРµР·Рґ РёР· РѕР±Р»Р°РєР° РїР°РґР°Р» Р±С‹ РЅР° РєРѕРЅС„Р»РёРєС‚Рµ.
       await db.insert(table, values, conflictAlgorithm: ConflictAlgorithm.replace);
       return;
     }
 
     final localTimestamp = _asInt(local['updated_at']);
     if (timestamp > localTimestamp) {
-      // updated_at передаём явно — триггер сохранит его как есть.
+      // updated_at РїРµСЂРµРґР°С‘Рј СЏРІРЅРѕ вЂ” С‚СЂРёРіРіРµСЂ СЃРѕС…СЂР°РЅРёС‚ РµРіРѕ РєР°Рє РµСЃС‚СЊ.
       values['updated_at'] = timestamp;
       await db.update(
         table,
@@ -1046,7 +1092,7 @@ class SyncService {
   }
 
   // ---------------------------------------------------------------------------
-  // Вспомогательные запросы
+  // Р’СЃРїРѕРјРѕРіР°С‚РµР»СЊРЅС‹Рµ Р·Р°РїСЂРѕСЃС‹
   // ---------------------------------------------------------------------------
 
   static Map<String, dynamic> _decodeMap(String body) {
@@ -1054,7 +1100,7 @@ class SyncService {
       final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) return decoded;
     } catch (_) {
-      // тело не JSON — ничего страшного
+      // С‚РµР»Рѕ РЅРµ JSON вЂ” РЅРёС‡РµРіРѕ СЃС‚СЂР°С€РЅРѕРіРѕ
     }
     return <String, dynamic>{};
   }

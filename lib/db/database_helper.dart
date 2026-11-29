@@ -1,30 +1,30 @@
-import 'package:path/path.dart';
+﻿import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
-/// Единая точка доступа к локальной базе данных приложения.
+/// Р•РґРёРЅР°СЏ С‚РѕС‡РєР° РґРѕСЃС‚СѓРїР° Рє Р»РѕРєР°Р»СЊРЅРѕР№ Р±Р°Р·Рµ РґР°РЅРЅС‹С… РїСЂРёР»РѕР¶РµРЅРёСЏ.
 ///
-/// Версия схемы: 17 (комнаты: общие и личные данные + семейный чат).
+/// Р’РµСЂСЃРёСЏ СЃС…РµРјС‹: 17 (РєРѕРјРЅР°С‚С‹: РѕР±С‰РёРµ Рё Р»РёС‡РЅС‹Рµ РґР°РЅРЅС‹Рµ + СЃРµРјРµР№РЅС‹Р№ С‡Р°С‚).
 ///
-/// Схема приводится к финальному виду из любого старого состояния:
-/// таблицы создаются через `CREATE TABLE IF NOT EXISTS`, недостающие колонки
-/// досоздаются через `ALTER TABLE` после проверки `PRAGMA table_info`.
+/// РЎС…РµРјР° РїСЂРёРІРѕРґРёС‚СЃСЏ Рє С„РёРЅР°Р»СЊРЅРѕРјСѓ РІРёРґСѓ РёР· Р»СЋР±РѕРіРѕ СЃС‚Р°СЂРѕРіРѕ СЃРѕСЃС‚РѕСЏРЅРёСЏ:
+/// С‚Р°Р±Р»РёС†С‹ СЃРѕР·РґР°СЋС‚СЃСЏ С‡РµСЂРµР· `CREATE TABLE IF NOT EXISTS`, РЅРµРґРѕСЃС‚Р°СЋС‰РёРµ РєРѕР»РѕРЅРєРё
+/// РґРѕСЃРѕР·РґР°СЋС‚СЃСЏ С‡РµСЂРµР· `ALTER TABLE` РїРѕСЃР»Рµ РїСЂРѕРІРµСЂРєРё `PRAGMA table_info`.
 ///
-/// Синхронизация:
-///   * в каждой синхронизируемой таблице есть `sync_id` (UUID строки)
-///     и `updated_at` (мс epoch) — их автоматически заполняют SQLite-триггеры;
-///   * удаления фиксируются в `sync_tombstones`, чтобы «удалённое» не
-///     воскресало с другого устройства;
-///   * прогресс обмена хранится в `sync_meta`;
-///   * личные данные (дела, покупки, заметки) привязаны к комнате `room_id`,
-///     а общие (древо, ДР, вишлист, рецепты) — видны всей семье.
+/// РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ:
+///   * РІ РєР°Р¶РґРѕР№ СЃРёРЅС…СЂРѕРЅРёР·РёСЂСѓРµРјРѕР№ С‚Р°Р±Р»РёС†Рµ РµСЃС‚СЊ `sync_id` (UUID СЃС‚СЂРѕРєРё)
+///     Рё `updated_at` (РјСЃ epoch) вЂ” РёС… Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё Р·Р°РїРѕР»РЅСЏСЋС‚ SQLite-С‚СЂРёРіРіРµСЂС‹;
+///   * СѓРґР°Р»РµРЅРёСЏ С„РёРєСЃРёСЂСѓСЋС‚СЃСЏ РІ `sync_tombstones`, С‡С‚РѕР±С‹ В«СѓРґР°Р»С‘РЅРЅРѕРµВ» РЅРµ
+///     РІРѕСЃРєСЂРµСЃР°Р»Рѕ СЃ РґСЂСѓРіРѕРіРѕ СѓСЃС‚СЂРѕР№СЃС‚РІР°;
+///   * РїСЂРѕРіСЂРµСЃСЃ РѕР±РјРµРЅР° С…СЂР°РЅРёС‚СЃСЏ РІ `sync_meta`;
+///   * Р»РёС‡РЅС‹Рµ РґР°РЅРЅС‹Рµ (РґРµР»Р°, РїРѕРєСѓРїРєРё, Р·Р°РјРµС‚РєРё) РїСЂРёРІСЏР·Р°РЅС‹ Рє РєРѕРјРЅР°С‚Рµ `room_id`,
+///     Р° РѕР±С‰РёРµ (РґСЂРµРІРѕ, Р”Р , РІРёС€Р»РёСЃС‚, СЂРµС†РµРїС‚С‹) вЂ” РІРёРґРЅС‹ РІСЃРµР№ СЃРµРјСЊРµ.
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 18;
+  static const int _dbVersion = 19;
   static const String _dbName = 'family_lists.db';
 
-  /// Таблицы, которые участвуют в синхронизации.
+  /// РўР°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹Рµ СѓС‡Р°СЃС‚РІСѓСЋС‚ РІ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
   static const List<String> syncTables = <String>[
     'rooms',
     'birthdays',
@@ -39,7 +39,7 @@ class DatabaseHelper {
     'messages',
   ];
 
-  /// Таблицы, данные которых принадлежат только своей комнате.
+  /// РўР°Р±Р»РёС†С‹, РґР°РЅРЅС‹Рµ РєРѕС‚РѕСЂС‹С… РїСЂРёРЅР°РґР»РµР¶Р°С‚ С‚РѕР»СЊРєРѕ СЃРІРѕРµР№ РєРѕРјРЅР°С‚Рµ.
   static const List<String> roomScopedTables = <String>['tasks', 'purchases'];
 
   DatabaseHelper._init();
@@ -62,12 +62,12 @@ class DatabaseHelper {
   }
 
   Future<void> _onConfigure(Database db) async {
-    // Нужно для работы ON DELETE CASCADE / SET NULL.
+    // РќСѓР¶РЅРѕ РґР»СЏ СЂР°Р±РѕС‚С‹ ON DELETE CASCADE / SET NULL.
     await db.execute('PRAGMA foreign_keys = ON');
   }
 
   // ---------------------------------------------------------------------------
-  // Схема
+  // РЎС…РµРјР°
   // ---------------------------------------------------------------------------
 
   Future<void> _createTables(Database db) async {
@@ -101,8 +101,8 @@ class DatabaseHelper {
       )
     ''');
 
-    // Комнаты: «квартиры» одной семьи. Личные дела и покупки привязаны к ним,
-    // общие данные (древо, ДР, вишлист, рецепты) видны всем.
+    // РљРѕРјРЅР°С‚С‹: В«РєРІР°СЂС‚РёСЂС‹В» РѕРґРЅРѕР№ СЃРµРјСЊРё. Р›РёС‡РЅС‹Рµ РґРµР»Р° Рё РїРѕРєСѓРїРєРё РїСЂРёРІСЏР·Р°РЅС‹ Рє РЅРёРј,
+    // РѕР±С‰РёРµ РґР°РЅРЅС‹Рµ (РґСЂРµРІРѕ, Р”Р , РІРёС€Р»РёСЃС‚, СЂРµС†РµРїС‚С‹) РІРёРґРЅС‹ РІСЃРµРј.
     await db.execute('''
       CREATE TABLE IF NOT EXISTS rooms (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -112,7 +112,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // Семейный чат: одно общее сообщение на всю семью.
+    // РЎРµРјРµР№РЅС‹Р№ С‡Р°С‚: РѕРґРЅРѕ РѕР±С‰РµРµ СЃРѕРѕР±С‰РµРЅРёРµ РЅР° РІСЃСЋ СЃРµРјСЊСЋ.
     await db.execute('''
       CREATE TABLE IF NOT EXISTS messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -191,9 +191,9 @@ class DatabaseHelper {
       )
     ''');
 
-    // Связи для фамильного древа.
-    //   type = 'father' | 'mother' → a_id является родителем b_id;
-    //   type = 'spouse'            → a_id и b_id супруги.
+    // РЎРІСЏР·Рё РґР»СЏ С„Р°РјРёР»СЊРЅРѕРіРѕ РґСЂРµРІР°.
+    //   type = 'father' | 'mother' в†’ a_id СЏРІР»СЏРµС‚СЃСЏ СЂРѕРґРёС‚РµР»РµРј b_id;
+    //   type = 'spouse'            в†’ a_id Рё b_id СЃСѓРїСЂСѓРіРё.
     await db.execute('''
       CREATE TABLE IF NOT EXISTS relations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -223,7 +223,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // Удалённые записи: чтобы удаление на одном устройстве доехало до других.
+    // РЈРґР°Р»С‘РЅРЅС‹Рµ Р·Р°РїРёСЃРё: С‡С‚РѕР±С‹ СѓРґР°Р»РµРЅРёРµ РЅР° РѕРґРЅРѕРј СѓСЃС‚СЂРѕР№СЃС‚РІРµ РґРѕРµС…Р°Р»Рѕ РґРѕ РґСЂСѓРіРёС….
     await db.execute('''
       CREATE TABLE IF NOT EXISTS sync_tombstones (
         sync_id TEXT PRIMARY KEY,
@@ -232,7 +232,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // Служебные значения синхронизации (водяные знаки push/pull и т.п.).
+    // РЎР»СѓР¶РµР±РЅС‹Рµ Р·РЅР°С‡РµРЅРёСЏ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё (РІРѕРґСЏРЅС‹Рµ Р·РЅР°РєРё push/pull Рё С‚.Рї.).
     await db.execute('''
       CREATE TABLE IF NOT EXISTS sync_meta (
         key TEXT PRIMARY KEY,
@@ -262,12 +262,12 @@ class DatabaseHelper {
 
   Future<void> _seedCategories(Database db) async {
     const defaults = <String>[
-      'Общее',
-      'Дом',
-      'Семья',
-      'Личное',
-      'Работа',
-      'Праздник',
+      'РћР±С‰РµРµ',
+      'Р”РѕРј',
+      'РЎРµРјСЊСЏ',
+      'Р›РёС‡РЅРѕРµ',
+      'Р Р°Р±РѕС‚Р°',
+      'РџСЂР°Р·РґРЅРёРє',
     ];
     for (final cat in defaults) {
       await db.insert(
@@ -279,10 +279,10 @@ class DatabaseHelper {
   }
 
   // ---------------------------------------------------------------------------
-  // Подготовка синхронизации
+  // РџРѕРґРіРѕС‚РѕРІРєР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё
   // ---------------------------------------------------------------------------
 
-  /// Заполняет sync_id / updated_at у существующих строк и создаёт индексы.
+  /// Р—Р°РїРѕР»РЅСЏРµС‚ sync_id / updated_at Сѓ СЃСѓС‰РµСЃС‚РІСѓСЋС‰РёС… СЃС‚СЂРѕРє Рё СЃРѕР·РґР°С‘С‚ РёРЅРґРµРєСЃС‹.
   Future<void> _backfillSync(Database db) async {
     for (final table in syncTables) {
       await db.execute(
@@ -301,13 +301,13 @@ class DatabaseHelper {
     }
   }
 
-  /// Триггеры:
-  ///   * INSERT — выдают sync_id и время, если их не передали явно;
-  ///   * UPDATE — поднимает updated_at, если запись правили из приложения
-  ///     (при синхронизации updated_at передаётся явно и сохраняется как есть).
+  /// РўСЂРёРіРіРµСЂС‹:
+  ///   * INSERT вЂ” РІС‹РґР°СЋС‚ sync_id Рё РІСЂРµРјСЏ, РµСЃР»Рё РёС… РЅРµ РїРµСЂРµРґР°Р»Рё СЏРІРЅРѕ;
+  ///   * UPDATE вЂ” РїРѕРґРЅРёРјР°РµС‚ updated_at, РµСЃР»Рё Р·Р°РїРёСЃСЊ РїСЂР°РІРёР»Рё РёР· РїСЂРёР»РѕР¶РµРЅРёСЏ
+  ///     (РїСЂРё СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё updated_at РїРµСЂРµРґР°С‘С‚СЃСЏ СЏРІРЅРѕ Рё СЃРѕС…СЂР°РЅСЏРµС‚СЃСЏ РєР°Рє РµСЃС‚СЊ).
   ///
-  /// Рекурсивные триггеры в SQLite по умолчанию выключены, поэтому UPDATE
-  /// внутри триггера не вызывает этот же триггер повторно.
+  /// Р РµРєСѓСЂСЃРёРІРЅС‹Рµ С‚СЂРёРіРіРµСЂС‹ РІ SQLite РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІС‹РєР»СЋС‡РµРЅС‹, РїРѕСЌС‚РѕРјСѓ UPDATE
+  /// РІРЅСѓС‚СЂРё С‚СЂРёРіРіРµСЂР° РЅРµ РІС‹Р·С‹РІР°РµС‚ СЌС‚РѕС‚ Р¶Рµ С‚СЂРёРіРіРµСЂ РїРѕРІС‚РѕСЂРЅРѕ.
   Future<void> _createSyncTriggers(Database db) async {
     for (final table in syncTables) {
       await db.execute('''
@@ -349,7 +349,7 @@ class DatabaseHelper {
   }
 
   // ---------------------------------------------------------------------------
-  // Создание и миграции
+  // РЎРѕР·РґР°РЅРёРµ Рё РјРёРіСЂР°С†РёРё
   // ---------------------------------------------------------------------------
 
   Future<void> _createDB(Database db, int version) async {
@@ -357,16 +357,18 @@ class DatabaseHelper {
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);
+    await _dedupeSyncIds(db);
     await _ensureDefaultRoom(db);
+    await _consolidateRooms(db);
     await _seedCategories(db);
   }
 
-  /// Миграции «по колонкам»: безопасно доводят любую старую базу до версии 17.
+  /// РњРёРіСЂР°С†РёРё В«РїРѕ РєРѕР»РѕРЅРєР°РјВ»: Р±РµР·РѕРїР°СЃРЅРѕ РґРѕРІРѕРґСЏС‚ Р»СЋР±СѓСЋ СЃС‚Р°СЂСѓСЋ Р±Р°Р·Сѓ РґРѕ РІРµСЂСЃРёРё 17.
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
-    // 1. Создаём таблицы, которых может не быть в очень старых сборках.
+    // 1. РЎРѕР·РґР°С‘Рј С‚Р°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹С… РјРѕР¶РµС‚ РЅРµ Р±С‹С‚СЊ РІ РѕС‡РµРЅСЊ СЃС‚Р°СЂС‹С… СЃР±РѕСЂРєР°С….
     await _createTables(db);
 
-    // 2. Досоздаём колонки, если их нет.
+    // 2. Р”РѕСЃРѕР·РґР°С‘Рј РєРѕР»РѕРЅРєРё, РµСЃР»Рё РёС… РЅРµС‚.
     if (oldVersion < 2) {
       await _ensureColumn(db, 'birthdays', 'remind_days', 'INTEGER DEFAULT 1');
     }
@@ -403,33 +405,117 @@ class DatabaseHelper {
       await _ensureColumn(db, 'notes', 'shared', 'INTEGER DEFAULT 0');
     }
     if (oldVersion < 18) {
-      // Даты смерти: помечаем ушедших в древе.
+      // Р”Р°С‚С‹ СЃРјРµСЂС‚Рё: РїРѕРјРµС‡Р°РµРј СѓС€РµРґС€РёС… РІ РґСЂРµРІРµ.
       await _ensureColumn(db, 'birthdays', 'death_date', 'TEXT');
-      // Вложения в семейном чате: фото и гифки.
+      // Р’Р»РѕР¶РµРЅРёСЏ РІ СЃРµРјРµР№РЅРѕРј С‡Р°С‚Рµ: С„РѕС‚Рѕ Рё РіРёС„РєРё.
       await _ensureColumn(db, 'messages', 'kind', "TEXT DEFAULT 'text'");
       await _ensureColumn(db, 'messages', 'photo_url', 'TEXT');
       await _ensureColumn(db, 'messages', 'photo_path', 'TEXT');
     }
 
-    // 3. Подготовка синхронизации (v16).
+    // 3. РџРѕРґРіРѕС‚РѕРІРєР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё (v16).
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);
+    await _dedupeSyncIds(db);
 
-    // 4. Комнаты: создаём первую и привязываем к ней старые личные записи,
-    //    чтобы после обновления данные не «потерялись» в чужой комнате.
+    // 4. РљРѕРјРЅР°С‚С‹: СЃРѕР·РґР°С‘Рј РїРµСЂРІСѓСЋ Рё РїСЂРёРІСЏР·С‹РІР°РµРј Рє РЅРµР№ СЃС‚Р°СЂС‹Рµ Р»РёС‡РЅС‹Рµ Р·Р°РїРёСЃРё,
+    //    С‡С‚РѕР±С‹ РїРѕСЃР»Рµ РѕР±РЅРѕРІР»РµРЅРёСЏ РґР°РЅРЅС‹Рµ РЅРµ В«РїРѕС‚РµСЂСЏР»РёСЃСЊВ» РІ С‡СѓР¶РѕР№ РєРѕРјРЅР°С‚Рµ.
     await _ensureDefaultRoom(db);
+    await _consolidateRooms(db);
 
-    // 5. Базовые категории.
+    // 5. Р‘Р°Р·РѕРІС‹Рµ РєР°С‚РµРіРѕСЂРёРё.
     await _seedCategories(db);
   }
 
-  /// Создаёт комнату «Моя семья», если их ещё нет, и заполняет room_id
-  /// у тех записей, где он пустой.
+  /// РЈР±РёСЂР°РµС‚ Р»РѕРєР°Р»СЊРЅС‹Рµ РєРѕРїРёРё СЃ РѕРґРёРЅР°РєРѕРІС‹Рј sync_id.
+  ///
+  /// РўР°РєРёРµ РґСѓР±Р»Рё РїРѕСЏРІР»СЏР»РёСЃСЊ РІ СЃС‚Р°СЂС‹С… СЃР±РѕСЂРєР°С… РёР·-Р·Р° РїРѕРІС‚РѕСЂРЅРѕР№ РІСЃС‚Р°РІРєРё РїСЂРё
+  /// СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё. РР·-Р·Р° РЅРёС… РѕС‚РїСЂР°РІРєР° РІ РѕР±Р»Р°РєРѕ РїР°РґР°Р»Р° СЃ РѕС€РёР±РєРѕР№
+  /// В«ON CONFLICT DO UPDATE command cannot affect row a second timeВ».
+  Future<void> _dedupeSyncIds(Database db) async {
+    for (final table in syncTables) {
+      try {
+        await db.execute(
+          'DELETE FROM $table WHERE sync_id IS NOT NULL AND sync_id != "" '
+          'AND id NOT IN (SELECT MAX(id) FROM $table GROUP BY sync_id)',
+        );
+      } catch (_) {
+        // С‚Р°Р±Р»РёС†Р° Р±РµР· sync_id РёР»Рё РїСѓСЃС‚Р°СЏ вЂ” РїСЂРѕРїСѓСЃРєР°РµРј
+      }
+    }
+  }
+
+  /// РЎР»РёРІР°РµС‚ РєРѕРјРЅР°С‚С‹ СЃ РѕРґРёРЅР°РєРѕРІС‹Рј РЅР°Р·РІР°РЅРёРµРј.
+  ///
+  /// РљР°Р¶РґР°СЏ РїРµСЂРµСѓСЃС‚Р°РЅРѕРІРєР°/СЂРµРіРёСЃС‚СЂР°С†РёСЏ СЂР°РЅСЊС€Рµ СЃРѕР·РґР°РІР°Р»Р° СЃРІРѕСЋ В«РњРѕСЋ СЃРµРјСЊСЋВ»,
+  /// РёР·-Р·Р° С‡РµРіРѕ РІ СЃРїРёСЃРєРµ РїРѕСЏРІР»СЏР»РёСЃСЊ С‚СЂРё РѕРґРёРЅР°РєРѕРІС‹Рµ РєРѕРјРЅР°С‚С‹, Р° РґРµР»Р°
+  /// СЂР°СЃРєРёРґС‹РІР°Р»РёСЃСЊ РїРѕ РЅРёРј. РћСЃС‚Р°РІР»СЏРµРј РѕРґРЅСѓ вЂ” С‚Сѓ, РіРґРµ Р±РѕР»СЊС€Рµ РІСЃРµРіРѕ РґРµР».
+  Future<void> _consolidateRooms(Database db) async {
+    final rooms = await db.query('rooms', orderBy: 'id ASC');
+    if (rooms.length < 2) return;
+
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final room in rooms) {
+      final name = ((room['name'] as String?) ?? '').trim().toLowerCase();
+      grouped.putIfAbsent(name, () => <Map<String, dynamic>>[]).add(room);
+    }
+
+    for (final group in grouped.values) {
+      if (group.length < 2) continue;
+
+      var keep = group.first;
+      var keepCount = -1;
+
+      for (final room in group) {
+        final syncId = room['sync_id'] as String?;
+        if (syncId == null || syncId.isEmpty) continue;
+        final result = await db.rawQuery(
+          'SELECT COUNT(*) AS c FROM tasks WHERE room_id = ?',
+          <Object?>[syncId],
+        );
+        final count = Sqflite.firstIntValue(result) ?? 0;
+        if (count > keepCount) {
+          keepCount = count;
+          keep = room;
+        }
+      }
+
+      final keepSyncId = keep['sync_id'] as String?;
+      if (keepSyncId == null || keepSyncId.isEmpty) continue;
+
+      for (final room in group) {
+        if (room['id'] == keep['id']) continue;
+        final oldSyncId = room['sync_id'] as String?;
+
+        if (oldSyncId != null && oldSyncId.isNotEmpty) {
+          for (final table in roomScopedTables) {
+            await db.update(
+              table,
+              <String, dynamic>{'room_id': keepSyncId},
+              where: 'room_id = ?',
+              whereArgs: <Object?>[oldSyncId],
+            );
+          }
+          await db.update(
+            'notes',
+            <String, dynamic>{'room_id': keepSyncId},
+            where: 'room_id = ?',
+            whereArgs: <Object?>[oldSyncId],
+          );
+        }
+
+        await db.delete('rooms', where: 'id = ?', whereArgs: [room['id']]);
+      }
+    }
+  }
+
+  /// РЎРѕР·РґР°С‘С‚ РєРѕРјРЅР°С‚Сѓ В«РњРѕСЏ СЃРµРјСЊСЏВ», РµСЃР»Рё РёС… РµС‰С‘ РЅРµС‚, Рё Р·Р°РїРѕР»РЅСЏРµС‚ room_id
+  /// Сѓ С‚РµС… Р·Р°РїРёСЃРµР№, РіРґРµ РѕРЅ РїСѓСЃС‚РѕР№.
   Future<void> _ensureDefaultRoom(Database db) async {
     final existing = await db.query('rooms', limit: 1);
     if (existing.isEmpty) {
-      await db.insert('rooms', <String, dynamic>{'name': 'Моя семья'});
+      await db.insert('rooms', <String, dynamic>{'name': 'РњРѕСЏ СЃРµРјСЊСЏ'});
     }
 
     final rooms = await db.query('rooms', orderBy: 'id ASC', limit: 1);
@@ -450,7 +536,7 @@ class DatabaseHelper {
     );
   }
 
-  /// Добавляет колонку только если её реально нет.
+  /// Р”РѕР±Р°РІР»СЏРµС‚ РєРѕР»РѕРЅРєСѓ С‚РѕР»СЊРєРѕ РµСЃР»Рё РµС‘ СЂРµР°Р»СЊРЅРѕ РЅРµС‚.
   Future<void> _ensureColumn(
     Database db,
     String table,
