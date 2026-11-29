@@ -3,6 +3,14 @@ import 'package:flutter/material.dart';
 import '../utils/app_settings.dart';
 import '../sync/sync_service.dart';
 
+/// Состояние разблокировки комнаты на текущий запуск приложения.
+class RoomLock {
+  RoomLock._();
+
+  /// Открыта ли комната в этой сессии (сбрасывается при запуске).
+  static bool unlocked = false;
+}
+
 /// Замок квартиры: просит 4-значный код.
 class RoomLockScreen extends StatefulWidget {
   const RoomLockScreen({
