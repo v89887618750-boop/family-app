@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../sync/sync_service.dart';
 import '../utils/app_settings.dart';
-import 'sync_screen.dart';
 
 /// Состояние «домофона» на текущий запуск приложения.
 class RoomLock {
