@@ -1,4 +1,4 @@
-﻿import 'package:path/path.dart';
+import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// Р•РґРёРЅР°СЏ С‚РѕС‡РєР° РґРѕСЃС‚СѓРїР° Рє Р»РѕРєР°Р»СЊРЅРѕР№ Р±Р°Р·Рµ РґР°РЅРЅС‹С… РїСЂРёР»РѕР¶РµРЅРёСЏ.
@@ -49,9 +49,35 @@ class DatabaseHelper {
     return _database!;
   }
 
+  /// Подмена фабрики и пути для тестов (SQLite в памяти через
+  /// `sqflite_common_ffi`). В приложении остаются значения по умолчанию.
+  static DatabaseFactory? testFactory;
+  static String? testPath;
+
+  /// Сбрасывает открытую базу — нужно между тестами.
+  static Future<void> resetForTests() async {
+    await _database?.close();
+    _database = null;
+    testFactory = null;
+    testPath = null;
+  }
+
   Future<Database> _initDB(String filePath) async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, filePath);
+    final path = testPath ?? join(await getDatabasesPath(), filePath);
+    final factory = testFactory;
+
+    if (factory != null) {
+      return factory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: _dbVersion,
+          onConfigure: _onConfigure,
+          onCreate: _createDB,
+          onUpgrade: _upgradeDB,
+        ),
+      );
+    }
+
     return openDatabase(
       path,
       version: _dbVersion,
