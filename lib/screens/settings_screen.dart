@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
+import '../services/weather_service.dart';
 import '../utils/app_settings.dart';
 import '../utils/build_info.dart';
 import '../utils/startup_log.dart';
@@ -52,6 +53,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<String> _hiddenCategories = <String>[];
   String? _myMemberName;
   String? _roomName;
+  String? _weatherCity;
 
   static const List<String> _screenNames = [
     'Главная',
@@ -81,6 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final hidden = await AppSettings.hiddenCategories();
     final myMember = await AppSettings.myMemberName();
     final roomName = await AppSettings.myRoomName();
+    final weatherPlace = await AppSettings.weatherPlace();
 
     if (!mounted) return;
     setState(() {
@@ -93,6 +96,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _hiddenCategories = hidden;
       _myMemberName = myMember;
       _roomName = roomName;
+      _weatherCity = weatherPlace?.city;
     });
   }
 
@@ -110,8 +114,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
       MaterialPageRoute(builder: (context) => const RoomsScreen()),
     );
     final roomName = await AppSettings.myRoomName();
+    final weatherPlace = await AppSettings.weatherPlace();
     if (!mounted) return;
     setState(() => _roomName = roomName);
+  }
+
+  /// Выбор города для погоды: геокодим через Open-Meteo и запоминаем.
+  Future<void> _pickWeatherCity() async {
+    final controller = TextEditingController(text: _weatherCity ?? '' );
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Город для погоды'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Введите город — покажем погоду на главной. Доступ к геолокации не нужен.',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Город',
+                hintText: 'Москва',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Отмена'),
+          ),
+          if (_weatherCity != null && _weatherCity!.isNotEmpty)
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 'clear'),
+              child: const Text(
+                'Убрать',
+                style: TextStyle(color: Colors.red),
+              ),
+            ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, 'save'),
+            child: const Text('Найти'),
+          ),
+        ],
+      ),
+    );
+
+    if (action == 'clear') {
+      await AppSettings.clearWeatherPlace();
+      await WeatherService.clearCache();
+      if (!mounted) return;
+      setState(() => _weatherCity = null);
+      return;
+    }
+    if (action != 'save') return;
+
+    final query = controller.text.trim();
+    if (query.isEmpty) return;
+
+    try {
+      final place = await WeatherService.geocode(query);
+      await AppSettings.setWeatherPlace(place.name, place.lat, place.lon);
+      await WeatherService.clearCache();
+      if (!mounted) return;
+      setState(() => _weatherCity = place.name);
+      _showMessage('Город: ');
+    } on WeatherException catch (e) {
+      if (!mounted) return;
+      _showMessage(e.message, isError: true);
+    }
   }
 
   Future<void> _loadPrefs() async {
@@ -125,8 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Открыть редактор собственного профиля (имя, дата, фото).
-  Future<void> _openProfile() async {
-    final result = await Navigator.push(
+  Future<void> _openProfile() async {    final result = await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const ProfileScreen()),
     );
@@ -549,6 +627,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 AppSettings.setStartScreen(value);
               },
             ),
+          ),
+          const Divider(),
+          const ListTile(
+            title: Text(
+              'Погода',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            subtitle: Text('Город задаётся вручную, без геолокации'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.wb_sunny_outlined, color: Colors.teal),
+            title: Text(
+              _weatherCity == null || _weatherCity!.isEmpty
+                  ? 'Город не выбран'
+                  : _weatherCity!,
+            ),
+            subtitle: const Text('Погода на главной, кэш 30 минут'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickWeatherCity,
           ),
           const Divider(),
           const ListTile(

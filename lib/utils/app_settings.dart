@@ -35,6 +35,43 @@ class AppSettings {
   static const String _kRoomSyncId = 'my_room_sync_id';
   static const String _kRoomName = 'my_room_name';
 
+  /// Город для погоды (координаты подставляются из геокодера).
+  static const String _kWeatherCity = 'weather_city';
+  static const String _kWeatherLat = 'weather_lat';
+  static const String _kWeatherLon = 'weather_lon';
+
+  // --- Город для погоды ---
+
+  /// `null`, если город не выбран.
+  static Future<({String city, double lat, double lon})?> weatherPlace() async {
+    final prefs = await SharedPreferences.getInstance();
+    final city = prefs.getString(_kWeatherCity);
+    final lat = prefs.getDouble(_kWeatherLat);
+    final lon = prefs.getDouble(_kWeatherLon);
+    if (city == null || city.isEmpty || lat == null || lon == null) {
+      return null;
+    }
+    return (city: city, lat: lat, lon: lon);
+  }
+
+  static Future<void> setWeatherPlace(
+    String city,
+    double lat,
+    double lon,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kWeatherCity, city);
+    await prefs.setDouble(_kWeatherLat, lat);
+    await prefs.setDouble(_kWeatherLon, lon);
+  }
+
+  static Future<void> clearWeatherPlace() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kWeatherCity);
+    await prefs.remove(_kWeatherLat);
+    await prefs.remove(_kWeatherLon);
+  }
+
   /// Профиль, созданный при регистрации на этом устройстве.
   /// Нужен, чтобы предложить удалить его, если человек уже есть в древе.
   static const String _kRegisteredMemberSyncId = 'registered_member_sync_id';

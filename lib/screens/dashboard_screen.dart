@@ -7,6 +7,7 @@ import '../db/database_helper.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../widgets/sync_status_banner.dart';
+import '../widgets/weather_card.dart';
 import 'add_edit_screen.dart';
 import 'calendar_screen.dart';
 
@@ -210,6 +211,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               // Состояние синхронизации: «ждёт отправки» или ошибка сети.
               const SyncStatusBanner(),
+              // Погода сейчас (город задаётся в настройках, кэш 30 минут).
+              const WeatherCard(),
+              const SizedBox(height: 8),
               // Шапка с приветствием
               Row(
                 children: [
