@@ -247,8 +247,19 @@ jobs:
 
       # Тесты: слои Supabase и синхронизации, утилиты, схема БД,
       # смоук ключевых экранов. Собираем и покрытие.
+      # Лог прогона превращается в аннотации GitHub — падения видно сразу.
       - name: Run tests
-        run: flutter test --coverage --reporter expanded
+        run: |
+          set +e
+          flutter test --coverage --reporter expanded > test.log 2>&1
+          status=$?
+          grep -E "\[E\]|Expected:|Actual:|Which:|test/.*\.dart [0-9]+|Some tests failed" test.log \
+            | head -120 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+          echo "----- тесты -----"
+          tail -80 test.log
+          exit $status
 
       - name: Upload coverage
         uses: actions/upload-artifact@v4
