@@ -266,24 +266,7 @@ class DatabaseHelper {
       )
     ''');
 
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_meter_readings_task ON meter_readings (task_id)',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks (due_date)',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_gifts_for_whom ON gifts (forWhom)',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_relations_a ON relations (a_id)',
-    );
-    await db.execute(
-      'CREATE INDEX IF NOT EXISTS idx_relations_b ON relations (b_id)',
-    );
-    await db.execute(
-      'CREATE UNIQUE INDEX IF NOT EXISTS idx_relations_unique ON relations (a_id, b_id, type)',
-    );
+    await _createIndexes(db);
   }
 
   Future<void> _seedCategories(Database db) async {
@@ -395,6 +378,7 @@ class DatabaseHelper {
     await _dedupeSyncIds(db);
     await _ensureDefaultRoom(db);
     await _consolidateRooms(db);
+    await _createIndexes(db);
     await _seedCategories(db);
   }
 
@@ -465,6 +449,7 @@ class DatabaseHelper {
     await _consolidateRooms(db);
 
     // 5. Р‘Р°Р·РѕРІС‹Рµ РєР°С‚РµРіРѕСЂРёРё.
+    await _createIndexes(db);
     await _seedCategories(db);
   }
 
@@ -577,6 +562,25 @@ class DatabaseHelper {
   }
 
   /// Р”РѕР±Р°РІР»СЏРµС‚ РєРѕР»РѕРЅРєСѓ С‚РѕР»СЊРєРѕ РµСЃР»Рё РµС‘ СЂРµР°Р»СЊРЅРѕ РЅРµС‚.
+  /// Индексы создаём отдельным шагом: на старой базе нужной колонки может
+  /// ещё не быть, а падать из-за этого нельзя — индекс это оптимизация.
+  Future<void> _createIndexes(Database db) async {
+    const statements = <String>[
+      'CREATE INDEX IF NOT EXISTS idx_meter_readings_task ON meter_readings (task_id)',
+      'CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks (due_date)',
+      'CREATE INDEX IF NOT EXISTS idx_gifts_for_whom ON gifts (forWhom)',
+      'CREATE INDEX IF NOT EXISTS idx_relations_a ON relations (a_id)',
+      'CREATE INDEX IF NOT EXISTS idx_relations_b ON relations (b_id)',
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_relations_unique ON relations (a_id, b_id, type)',
+    ];
+    for (final statement in statements) {
+      try {
+        await db.execute(statement);
+      } catch (_) {
+        // колонки пока нет — индекс создастся при следующем запуске
+      }
+    }
+  }
   Future<void> _ensureColumn(
     Database db,
     String table,
