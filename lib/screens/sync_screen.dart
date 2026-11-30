@@ -247,12 +247,12 @@ class _SyncScreenState extends State<SyncScreen> {
       });
 
   Widget _buildNotConfigured() {
-    return Card(
+    return const Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             Text(
               'Синхронизация не настроена',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),

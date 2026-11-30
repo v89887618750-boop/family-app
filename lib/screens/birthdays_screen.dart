@@ -117,9 +117,11 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
                 String cleanDate = dateController.text.trim().replaceAll('.', '-').replaceAll('/', '-');
 
                 if (cleanName.isEmpty || cleanDate.isEmpty) {
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Пожалуйста, заполните Имя и Дату')),
-                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Пожалуйста, заполните Имя и Дату')),
+                    );
+                  }
                   return;
                 }
 
@@ -144,9 +146,11 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
                   if (context.mounted) Navigator.pop(context);
                   _loadBirthdays();
                 } catch (e) {
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Ошибка сохранения: $e')),
-                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Ошибка сохранения: $e')),
+                    );
+                  }
                 }
               },
               child: const Text('Сохранить'),

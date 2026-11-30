@@ -302,14 +302,6 @@ class SyncService {
     };
   }
 
-  static Map<String, String> _authHeaders() {
-    return <String, String>{
-      'apikey': effectiveAnonKey,
-      'Authorization': 'Bearer ${supabaseClient.session.accessToken ?? ''}',
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    };
-  }
 
   /// Загружает файл (фото, гифку) в публичный bucket «chat» Supabase
   /// Storage и возвращает ссылку вида .../object/public/chat/xxx.jpg.
@@ -634,17 +626,17 @@ class SyncService {
     if (text.contains('Failed host lookup') ||
         text.contains('No address associated') ||
         text.contains('nodename nor servname')) {
-      return 'Не удалось найти сервер по адресу "${effectiveUrl}". '
+      return 'Не удалось найти сервер по адресу "$effectiveUrl". '
           'Проверьте адрес (частая причина — опечатка в project ref).';
     }
     if (text.contains('Connection refused')) {
-      return 'Сервер отклонил подключение: ${effectiveUrl}';
+      return 'Сервер отклонил подключение: $effectiveUrl';
     }
     if (text.contains('Timeout')) {
-      return 'Сервер не ответил за 30 секунд: ${effectiveUrl}';
+      return 'Сервер не ответил за 30 секунд: $effectiveUrl';
     }
     if (text.contains('SocketException') || text.contains('ClientException')) {
-      return 'Нет связи с сервером "${effectiveUrl}". '
+      return 'Нет связи с сервером "$effectiveUrl". '
           'Проверьте интернет и адрес.';
     }
     return 'Ошибка сети: $text';

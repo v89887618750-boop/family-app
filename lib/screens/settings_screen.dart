@@ -209,7 +209,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     await _renameCategoryEverywhere(oldName, name);
                   }
                 }
-                if (mounted) Navigator.pop(dialogContext);
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
                 await _loadCategories();
               } catch (e) {
                 _showMessage('Ошибка: $e', isError: true);
