@@ -19,6 +19,7 @@ flutter test test/sync             # синхронизация и Supabase
 
 | Файл | Что проверяет |
 |---|---|
+| `test/widget_test.dart` | первый набор тестов утилит: разбор дат, склонения, возраст, разбор ФИО, `shortName`/`memberLabel` |
 | `test/utils/person_utils_test.dart` | разбор дат (ISO, `ДД.ММ.ГГГГ`, слэши, мусор, 31.02), склонения, возраст, `lifespanText`, `storageDate`, разбор ФИО, короткое имя, пол по родству |
 | `test/db/database_helper_test.dart` | версия схемы (19), сидинг категорий, комната по умолчанию, `PRAGMA foreign_keys`, триггеры `sync_id`/`updated_at`, CRUD, CASCADE, миграция старой базы v5 → v19 с сохранением данных |
 | `test/sync/supabase_client_test.dart` | токены (сохранение, refresh по истечении, 401 → refresh + повтор), ретраи на 5xx, сетевые ошибки, не-JSON, валидация отправки, Storage-загрузка |
