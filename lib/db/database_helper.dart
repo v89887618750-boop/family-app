@@ -384,6 +384,11 @@ class DatabaseHelper {
 
   Future<void> _createDB(Database db, int version) async {
     await _createTables(db);
+    // Key columns: ensure them always - an old DB must become usable
+    // even if its version number is unexpected.
+    await _ensureColumn(db, 'tasks', 'due_date', 'TEXT');
+    await _ensureColumn(db, 'tasks', 'due_time', 'TEXT');
+    await _ensureColumn(db, 'tasks', 'reading_value', 'TEXT');
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);
@@ -397,6 +402,11 @@ class DatabaseHelper {
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
     // 1. РЎРѕР·РґР°С‘Рј С‚Р°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹С… РјРѕР¶РµС‚ РЅРµ Р±С‹С‚СЊ РІ РѕС‡РµРЅСЊ СЃС‚Р°СЂС‹С… СЃР±РѕСЂРєР°С….
     await _createTables(db);
+    // Key columns: ensure them always - an old DB must become usable
+    // even if its version number is unexpected.
+    await _ensureColumn(db, 'tasks', 'due_date', 'TEXT');
+    await _ensureColumn(db, 'tasks', 'due_time', 'TEXT');
+    await _ensureColumn(db, 'tasks', 'reading_value', 'TEXT');
 
     // 2. Р”РѕСЃРѕР·РґР°С‘Рј РєРѕР»РѕРЅРєРё, РµСЃР»Рё РёС… РЅРµС‚.
     if (oldVersion < 2) {
