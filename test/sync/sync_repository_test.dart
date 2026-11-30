@@ -471,5 +471,29 @@ void main() {
 
       expect(await repo.collectTombstones(100), isEmpty);
     });
+
+    test('countPending считает изменённые строки и надгробия', () async {
+      await db.insert('tasks', <String, dynamic>{
+        'title': 'Старая',
+        'sync_id': 'p-old',
+        'updated_at': 10,
+        'room_id': 'room-A',
+      });
+      await db.insert('tasks', <String, dynamic>{
+        'title': 'Новая',
+        'sync_id': 'p-new',
+        'updated_at': 100,
+        'room_id': 'room-A',
+      });
+      await db.insert('sync_tombstones', <String, dynamic>{
+        'sync_id': 'p-dead',
+        'table_name': 'tasks',
+        'deleted_at': 300,
+      });
+
+      expect(await repo.countPending(50), 2);
+      expect(await repo.countPending(0), 3);
+      expect(await repo.countPending(1000), 0);
+    });
   });
 }

@@ -351,6 +351,25 @@ class SyncRepository {
   // Вспомогательные запросы
   // ---------------------------------------------------------------------------
 
+  /// Сколько строк ждёт отправки (изменено после [since] + надгробия).
+  Future<int> countPending(int since) async {
+    var total = 0;
+    for (final table in payloadColumns.keys) {
+      final rows = await _db.rawQuery(
+        'SELECT COUNT(*) AS c FROM $table WHERE updated_at > ?',
+        <Object?>[since],
+      );
+      total += Sqflite.firstIntValue(rows) ?? 0;
+    }
+
+    final tombstones = await _db.rawQuery(
+      'SELECT COUNT(*) AS c FROM sync_tombstones WHERE deleted_at > ?',
+      <Object?>[since],
+    );
+    total += Sqflite.firstIntValue(tombstones) ?? 0;
+    return total;
+  }
+
   /// Поднимает `updated_at` строки, чтобы она попала в следующую отправку.
   Future<void> _touch(String table, Object? id) async {
     await _db.update(

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
+import '../widgets/sync_status_banner.dart';
 import 'add_edit_screen.dart';
 import 'calendar_screen.dart';
 
@@ -207,6 +208,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16.0),
             children: [
+              // Состояние синхронизации: «ждёт отправки» или ошибка сети.
+              const SyncStatusBanner(),
               // Шапка с приветствием
               Row(
                 children: [

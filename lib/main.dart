@@ -8,6 +8,7 @@ import 'db/database_helper.dart';
 import 'screens/home_screen.dart';
 import 'screens/registration_screen.dart';
 import 'sync/sync_service.dart';
+import 'utils/app_messages.dart';
 import 'utils/app_settings.dart';
 import 'utils/notification_service.dart';
 import 'utils/startup_log.dart';
@@ -280,6 +281,9 @@ class _FamilyListsAppState extends State<FamilyListsApp>
     return MaterialApp(
       title: 'Семейные списки',
       debugShowCheckedModeBanner: false,
+      // Глобальный мессенджер: сообщения можно показывать из любого места,
+      // в том числе из фоновой синхронизации без BuildContext.
+      scaffoldMessengerKey: AppMessages.messengerKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,

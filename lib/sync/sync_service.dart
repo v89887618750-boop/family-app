@@ -9,8 +9,10 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
+import '../utils/app_messages.dart';
 import '../utils/app_settings.dart';
 import '../utils/build_info.dart';
+import 'deferred_sync.dart';
 import 'supabase_client.dart';
 import 'supabase_config.dart';
 import 'sync_repository.dart';
@@ -74,6 +76,7 @@ class SyncService {
   /// Загружает сохранённую сессию. Вызывается один раз в main().
   static const String _kUrlOverride = 'sb_url_override';
   static const String _kKeyOverride = 'sb_key_override';
+  static const String _kLastError = 'sb_last_error';
 
   static String? _urlOverride;
   static String? _keyOverride;
@@ -379,18 +382,76 @@ class SyncService {
     );
   }
 
-  /// Тихая автосинхронизация: выполняется после запуска приложения и при
-  /// возврате в него. Ошибки не показываются, ручная кнопка остаётся.
+  /// Отложенная синхронизация: если сети нет, повторяем с нарастающей паузой
+  /// и сообщаем пользователю. Данные при этом уже сохранены локально.
+  static final DeferredSync deferred = DeferredSync(
+    attempt: _autoAttempt,
+    onScheduled: (attemptNumber, delay, error) {
+      AppMessages.showError(
+        'Нет связи с облаком — изменения сохранены на телефоне. '
+        'Повторим через ${_humanDelay(delay)} (попытка $attemptNumber).',
+      );
+    },
+    onRecovered: () {
+      AppMessages.showInfo('Связь восстановлена — данные отправлены.');
+    },
+  );
+
+  static Future<bool> _autoAttempt() async {
+    if (!isSignedIn) return true;
+
+    final result = await syncAll();
+    if (result.hadChanges) {
+      AppEvents.dataChanged();
+    }
+
+    if (result.hasErrors) {
+      await _saveLastError(result.errors.first);
+      return false;
+    }
+
+    await _saveLastError(null);
+    return true;
+  }
+
+  /// Тихая автосинхронизация: после запуска, при возврате в приложение
+  /// и по кнопке. При сбое сети ставит повтор и показывает сообщение.
   static Future<void> autoSync() async {
     if (!isSignedIn) return;
     try {
-      final result = await syncAll();
-      if (result.hadChanges) {
-        AppEvents.dataChanged();
-      }
+      await deferred.run();
     } catch (_) {
       // автосинхронизация не должна мешать работе приложения
     }
+  }
+
+  /// Сколько локальных изменений ещё не ушло в облако.
+  static Future<int> pendingChanges() async {
+    final db = await DatabaseHelper.instance.database;
+    final lastPush = await _readMeta(db, 'last_push');
+    final repo = SyncRepository(db, roomIdProvider: AppSettings.myRoomSyncId);
+    return repo.countPending(lastPush);
+  }
+
+  /// Текст последней ошибки синхронизации (переживает перезапуск).
+  static Future<String?> lastError() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_kLastError);
+    return (value == null || value.isEmpty) ? null : value;
+  }
+
+  static Future<void> _saveLastError(String? message) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (message == null || message.isEmpty) {
+      await prefs.remove(_kLastError);
+    } else {
+      await prefs.setString(_kLastError, message);
+    }
+  }
+
+  static String _humanDelay(Duration delay) {
+    if (delay.inSeconds < 60) return '${delay.inSeconds} сек';
+    return '${delay.inMinutes} мин';
   }
 
   /// Сбрасывает прогресс — следующий обмен пойдёт «с нуля».

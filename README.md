@@ -13,70 +13,86 @@ Supabase (один общий аккаунт семьи).
 ```bash
 flutter test                       # все тесты
 flutter test --coverage            # + coverage/lcov.info
-flutter test test/utils            # только утилиты
-flutter test test/sync             # синхронизация и Supabase
+flutter test test/utils            # утилиты
+flutter test test/db               # схема, CRUD, миграции
+flutter test test/sync             # Supabase и синхронизация
+flutter test test/screens          # смоук экранов
 ```
 
 | Файл | Что проверяет |
 |---|---|
-| `test/widget_test.dart` | первый набор тестов утилит: разбор дат, склонения, возраст, разбор ФИО, `shortName`/`memberLabel` |
-| `test/utils/person_utils_test.dart` | разбор дат (ISO, `ДД.ММ.ГГГГ`, слэши, мусор, 31.02), склонения, возраст, `lifespanText`, `storageDate`, разбор ФИО, короткое имя, пол по родству |
-| `test/db/database_helper_test.dart` | версия схемы (19), сидинг категорий, комната по умолчанию, `PRAGMA foreign_keys`, триггеры `sync_id`/`updated_at`, CRUD, CASCADE, миграция старой базы v5 → v19 с сохранением данных |
-| `test/sync/supabase_client_test.dart` | токены (сохранение, refresh по истечении, 401 → refresh + повтор), ретраи на 5xx, сетевые ошибки, не-JSON, валидация отправки, Storage-загрузка |
-| `test/sync/sync_repository_test.dart` | Last Write Wins, равные метки времени, удаление-надгробие с учётом времени, фильтр по комнате, общие заметки, категории по имени, связи родства через `sync_id`, сбор изменений и надгробий |
-| `test/screens/screens_smoke_test.dart` | смоук «Дела» и «Главная»: экран собирается, показывает заголовок/кнопки, не бросает исключений на пустой базе |
+| `test/widget_test.dart` | первый набор тестов утилит: разбор дат, склонения, возраст, разбор ФИО |
+| `test/utils/person_utils_test.dart` | даты (ISO, `ДД.ММ.ГГГГ`, слэши, мусор, 31.02), склонения, возраст, `lifespanText`, `storageDate`, ФИО, пол по родству |
+| `test/db/database_helper_test.dart` | схема v20, сидинг категорий, комната по умолчанию, `PRAGMA foreign_keys`, триггеры `sync_id`/`updated_at`, CRUD, CASCADE, миграция v4 → v20 |
+| `test/sync/supabase_client_test.dart` | токены, refresh по истечении, 401 → refresh + повтор, ретраи на 5xx, сеть, не-JSON, валидация, Storage |
+| `test/sync/sync_repository_test.dart` | Last Write Wins, равные метки времени, надгробия с учётом времени, комнаты, категории по имени, связи родства, `countPending` |
+| `test/sync/deferred_sync_test.dart` | автоповторы: паузы, нарастание, успех после неудач, `retryNow`, `cancel` |
+| `test/screens/screens_smoke_test.dart` | смоук «Дела» и «Главная»: экран собирается, показывает заголовок/кнопки |
 
 Тесты с базой используют настоящий SQLite в памяти через
-`sqflite_common_ffi` (dev-зависимость), а не моки. В CI прогоняется
-`flutter test --coverage`, процент покрытия пишется в Summary сборки,
+`sqflite_common_ffi`, а не моки. В CI прогоняется `flutter test --coverage`,
+процент пишется в Summary запуска, падения тестов превращаются в аннотации,
 а SVG-бейдж обновляется в ветке `badges`.
 
 ## Экраны
 
 | Экран | Файл | Что делает |
 |---|---|---|
-| Главная | `lib/screens/dashboard_screen.dart` | Приветствие, ближайшие ДР, дела на сегодня, быстрые действия |
-| Дела | `lib/screens/tasks_screen.dart` | Вкладки «Все / Сегодня / На неделе / Регулярные», показания счётчиков |
-| Покупки | `lib/screens/purchases_screen.dart` | «В магазин / На неделе / Глобальные», заметки к покупкам |
-| Семья | `lib/screens/family_screen.dart` | Карточки членов семьи, дата рождения, возраст, связи для древа |
-| Древо | `lib/screens/family_tree_screen.dart` | Граф поколений с зумом; связи родитель/супруг |
-| Заметки | `lib/screens/notes_screen.dart` | Цветные заметки с категориями, фото и поиском |
-| Настройки | `lib/screens/settings_screen.dart` | Тема, размер шрифта, категории, синхронизация |
+| Главная | `lib/screens/dashboard_screen.dart` | Приветствие, плашка синхронизации, ДР, дела на сегодня |
+| Дела | `lib/screens/tasks_screen.dart` | Вкладки «Все / Сегодня / На неделе / Регулярные», счётчики |
+| Покупки | `lib/screens/purchases_screen.dart` | «В магазин / На неделе / Глобальные» |
+| Семья | `lib/screens/family_screen.dart` | Карточки, возраст, связи, нумерология, дубли |
+| Древо | `lib/screens/family_tree_screen.dart` | Поколения, крёстные, даты смерти |
+| Заметки | `lib/screens/notes_screen.dart` | Цветные заметки, категории, поиск, «поделиться» |
+| Настройки | `lib/screens/settings_screen.dart` | Тема, шрифт, уведомления, категории, комнаты, бэкап |
 | Календарь | `lib/screens/calendar_screen.dart` | Месячная сетка дел и дней рождения |
 | Wishlist | `lib/screens/gifts_screen.dart` | Список желаний по членам семьи |
-| Синхронизация | `lib/screens/sync_screen.dart` | Вход в аккаунт семьи и обмен данными |
+| Чат | `lib/screens/chat_screen.dart` | Семейный чат: текст, эмодзи, фото, гифки |
+| Синхронизация | `lib/screens/sync_screen.dart` | Вход, пароль, выход, обмен данными |
 
 ## Технологии
 
 - Flutter `3.24.0`, Dart `>=3.3.0`
-- `sqflite` (SQLite, версия схемы **16**), `path`
+- `sqflite` (SQLite, схема **20**), `path`
 - `flutter_local_notifications` + `timezone` — локальные напоминания
 - `http` — синхронизация с Supabase напрямую через REST/Auth
-  (без `supabase_flutter`: он тянет нативный `app_links`, ломающий
-  сборку на Flutter 3.24 / AGP 8.3)
+  (без `supabase_flutter`: он тянет нативный `app_links`, ломающий сборку)
 - `shared_preferences`, `image_picker`, `url_launcher`, `fl_chart`, `confetti`, `flutter_slidable`
-- `flutter_localizations` — русская локализация дат и календаря
+- `path_provider`, `share_plus` — резервная копия файлом
+- `sqflite_common_ffi` (dev) — тесты на настоящем SQLite в памяти
+- `flutter_localizations` — русская локализация
 
 ## Структура
 
 ```
 lib/
-├── main.dart                  # тема, локализация, регистрация/главный экран
-├── db/database_helper.dart    # схема БД, миграции, триггеры синхронизации
-├── models/                    # Task, Purchase, Birthday, Gift
-├── screens/                   # экраны приложения (включая family_tree_screen)
-├── sync/                      # supabase_config, sync_service, sync_db
-├── utils/person_utils.dart    # даты, возраст, ФИО
-├── utils/notification_service.dart
-└── widgets/item_tile.dart
+├── main.dart                    # тема, локализация, глобальный messenger
+├── db/database_helper.dart      # схема, миграции, триггеры, подмена для тестов
+├── models/
+├── screens/
+├── sync/
+│   ├── supabase_config.dart     # URL и anon-ключ из --dart-define
+│   ├── supabase_client.dart     # токены, HTTP, ретраи, ошибки, валидация
+│   ├── sync_service.dart        # оркестрация обмена
+│   ├── sync_repository.dart     # payload, надгробия, применение строк
+│   ├── deferred_sync.dart       # автоповторы при отсутствии сети
+│   └── sync_db.dart             # удаление с надгробиями
+├── utils/
+│   ├── person_utils.dart        # даты, возраст, ФИО
+│   ├── app_messages.dart        # единый показ сообщений (SnackBar)
+│   ├── app_settings.dart        # настройки и PIN комнаты
+│   └── notification_service.dart
+└── widgets/
+    ├── sync_status_banner.dart  # «Ждут отправки: N» + «Повторить»
+    └── item_tile.dart
 
-supabase/schema.sql            # SQL для облака (таблица + RLS)
+supabase/schema.sql              # таблица, RLS, bucket «chat»
 ```
 
 ## Синхронизация (необязательно)
 
 1. В Supabase → **SQL Editor** выполнить `supabase/schema.sql`
-   (таблица `family_data` + политики RLS).
+   (таблица `family_data`, политики RLS, bucket `chat`).
 2. Supabase → **Authentication → Sign In / Up → Email** → выключить
    **Confirm email**.
 3. GitHub → **Settings → Secrets and variables → Actions** добавить:
@@ -86,15 +102,79 @@ supabase/schema.sql            # SQL для облака (таблица + RLS)
    «Создать семью» (один раз), на остальных телефонах — «Войти».
 
 > `service_role`-ключ приложению не нужен — не добавляйте его никуда.
-> Без ключей приложение работает полностью локально, данные в облако не уходят.
+> Без ключей приложение работает полностью локально.
+
+## Конфликты синхронизации: Last Write Wins
+
+У каждой строки есть `sync_id` (UUID, одинаковый на всех устройствах) и
+`updated_at` (миллисекунды epoch). Оба поля проставляют SQLite-триггеры.
+
+**Правило: побеждает запись с бо́льшим `updated_at`.** Строка берётся целиком,
+без слияния по полям.
+
+| Локально | Входящее `updated_at` | Итог |
+|---|---|---|
+| строки нет | любое | `inserted` |
+| есть | больше | `updated` |
+| есть | равно | `skipped` |
+| есть | меньше | `keptLocal` — конфликт, победила локальная |
+
+Удаление — тоже изменение: если локальная правка новее надгробия, строка
+остаётся, а её `updated_at` поднимается, чтобы она ушла обратно в облако
+и победила. Конфликты считаются и показываются на экране синхронизации.
+
+## Что происходит без сети
+
+Приложение локальное: действие сохраняется в SQLite сразу.
+
+- Отправка идёт по watermark `updated_at > last_push`; при сбое `last_push`
+  **не сдвигается** — те же строки уйдут в следующий раз. Ничего не теряется.
+- Приём при сбое не применяется, `last_pull` тоже не сдвигается.
+- Автоповторы (`DeferredSync`): 20 с → 1 мин → 5 мин → 15 мин, дальше каждые
+  15 минут. Первое сообщение: «Нет связи с облаком — изменения сохранены на
+  телефоне. Повторим через 20 сек». После успеха: «Связь восстановлена».
+- На «Главной» — плашка «Ждут отправки: N» с кнопкой «Повторить»;
+  при ошибке она красная и показывает текст последней ошибки (переживает
+  перезапуск).
+- Все сообщения — через `AppMessages` (глобальный `ScaffoldMessenger`),
+  поэтому их видно и из фоновой синхронизации.
+
+**Ограничение:** фото чата загружаются в Storage в момент отправки. Если сети
+не было, сообщение останется с локальной копией картинки и не переотправится
+автоматически.
+
+## Подпись APK (release keystore)
+
+Ключ подписи **не хранится в репозитории** — он лежит в секретах GitHub Actions.
+
+| Секрет | Что содержит |
+|---|---|
+| `KEYSTORE_BASE64` | файл `.jks`, закодированный в base64 (одна строка) |
+| `KEYSTORE_PASSWORD` | пароль хранилища |
+| `KEY_ALIAS` | алиас ключа (`family`) |
+| `KEY_PASSWORD` | пароль ключа |
+
+```bash
+# base64 из файла .jks
+base64 -w 0 family-release.jks
+# Windows PowerShell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("family-release.jks"))
+```
+
+Сборка декодирует секрет во временный `android/app/family-release.jks`,
+подставляет пароли через `System.getenv` в `signingConfigs.release`
+и подписывает APK. Без секретов шаг падает с понятной ошибкой.
+
+Ключ должен быть **один и тот же** между релизами, иначе Android не даст
+установить APK поверх предыдущей версии. `*.jks`, `*.keystore` и
+`key.properties` — в `.gitignore`.
 
 ## Сборка APK
 
-В репозитории хранятся только `lib/` и `pubspec.yaml`, платформенная папка
-`android/` генерируется автоматически в CI:
+В репозитории хранятся только `lib/`, `test/` и `pubspec.yaml`, папка
+`android/` генерируется в CI:
 
 ```bash
-# локально
 flutter create . --platforms=android --project-name family_lists
 flutter pub get
 flutter build apk --release \
@@ -102,27 +182,12 @@ flutter build apk --release \
   --dart-define=SUPABASE_ANON_KEY=<anon-key>
 ```
 
-Сборка в GitHub Actions (`.github/workflows/build-apk.yml`) выполняется при
-каждом пуше в `main`. Готовый APK — артефакт `family-lists-apk`
-(раздел Actions → нужный запуск).
+Сборка в GitHub Actions (`.github/workflows/build-apk.yml`) идёт на каждый пуш
+в `main`: тесты → анализ → APK. Артефакт — `family-lists-apk`.
 
-> Для `flutter_local_notifications` 17.x обязательно включён
-> **core library desugaring** — воркфлоу добавляет его автоматически.
-> Если собираете локально, добавьте в `android/app/build.gradle`:
->
-> ```gradle
-> android {
->     compileOptions {
->         coreLibraryDesugaringEnabled true
->         sourceCompatibility JavaVersion.VERSION_1_8
->         targetCompatibility JavaVersion.VERSION_1_8
->     }
-> }
-> dependencies {
->     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'
-> }
-> ```
+> Для `flutter_local_notifications` 17.x нужен **core library desugaring** —
+> воркфлоу добавляет его автоматически.
 
 ## Что было исправлено
 
-Смотрите [CHANGES.md](CHANGES.md) — там подробно по каждому файлу.
+Смотрите [CHANGES.md](CHANGES.md).
