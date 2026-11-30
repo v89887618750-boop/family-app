@@ -114,14 +114,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       MaterialPageRoute(builder: (context) => const RoomsScreen()),
     );
     final roomName = await AppSettings.myRoomName();
-    final weatherPlace = await AppSettings.weatherPlace();
     if (!mounted) return;
     setState(() => _roomName = roomName);
   }
 
   /// Выбор города для погоды: геокодим через Open-Meteo и запоминаем.
   Future<void> _pickWeatherCity() async {
-    final controller = TextEditingController(text: _weatherCity ?? '' );
+    final controller = TextEditingController(text: _weatherCity ?? '');
 
     final action = await showDialog<String>(
       context: context,
