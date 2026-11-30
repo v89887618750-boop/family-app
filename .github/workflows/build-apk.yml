@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -26,31 +26,32 @@ jobs:
       - name: Restore missing platform folders
         run: flutter create . --platforms=android --project-name family_lists
 
-      # Flutter по умолчанию подписывает release debug-ключом, который раннер
-      # создаёт заново при каждой сборке → APK нельзя установить поверх
-      # предыдущего («Приложение не установлено, конфликтует с другим пакетом»).
-      # Поэтому держим собственный ключ прямо в репозитории: создаём один раз
-      # и дальше используем всегда — подпись стабильна навсегда.
-      - name: Ensure release keystore
+      # Ключ подписи НЕ хранится в репозитории: он лежит в секретах GitHub
+      # Actions (KEYSTORE_BASE64), как и SUPABASE_URL / SUPABASE_ANON_KEY.
+      # Пароли и алиас — отдельные секреты, в коде их нет.
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          KEYSTORE=android/app/family-release.jks
-          if [ -f "$KEYSTORE" ]; then
-            echo "Ключ уже есть в репозитории — используем его."
-          else
-            echo "Создаём постоянный ключ подписи."
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE" \
-              -alias family \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass REDACTED_SECRET -keypass REDACTED_SECRET \
-              -dname "CN=Family Lists, OU=Family, O=Family, L=Moscow, C=RU"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Секрет KEYSTORE_BASE64 не задан. Settings -> Secrets and variables -> Actions -> New repository secret."
+            exit 1
           fi
-          keytool -list -v -keystore "$KEYSTORE" -storepass REDACTED_SECRET \
-            | grep -E "Alias name|SHA256" || true
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/family-release.jks
+          echo "Ключ подписи получен из секрета."
 
       - name: Configure release signing
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Задайте секреты KEYSTORE_PASSWORD, KEY_ALIAS и KEY_PASSWORD."
+            exit 1
+          fi
           python3 - <<'PY'
+          import os
           import pathlib
 
           path = pathlib.Path('android/app/build.gradle')
@@ -65,9 +66,9 @@ jobs:
                   '    signingConfigs {\n'
                   '        release {\n'
                   '            storeFile file("family-release.jks")\n'
-                  '            storePassword "REDACTED_SECRET"\n'
-                  '            keyAlias "family"\n'
-                  '            keyPassword "REDACTED_SECRET"\n'
+                  '            storePassword System.getenv("KEYSTORE_PASSWORD")\n'
+                  '            keyAlias System.getenv("KEY_ALIAS")\n'
+                  '            keyPassword System.getenv("KEY_PASSWORD")\n'
                   '        }\n'
                   '    }\n\n'
               )
@@ -81,29 +82,8 @@ jobs:
               'signingConfig signingConfigs.release',
           )
           path.write_text(text)
-          print('----- signing config -----')
-          for line in text.splitlines():
-              if 'signingConfig' in line or 'storeFile' in line:
-                  print(line)
+          print('Подпись настроена через секреты, alias =', os.environ['KEY_ALIAS'])
           PY
-
-      - name: Commit release keystore
-        run: |
-          KEYSTORE=android/app/family-release.jks
-          if [ ! -f "$KEYSTORE" ]; then
-            echo "Ключ не найден — сохранять нечего."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f "$KEYSTORE"
-          if git diff --cached --quiet; then
-            echo "Ключ уже сохранён в репозитории."
-          else
-            git commit -m "Add permanent release keystore"
-            git push
-            echo "Ключ сохранён в репозитории."
-          fi
 
       # КРИТИЧНО: шаблон Flutter кладёт разрешение INTERNET только в debug
       # и profile манифесты. В release-сборке интернета нет вообще — все
@@ -282,6 +262,9 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \

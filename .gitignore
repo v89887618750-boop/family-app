@@ -1,0 +1,27 @@
+# --- Секреты подписи APK: НИКОГДА не коммитить ---
+android/app/*.jks
+android/app/*.keystore
+android/key.properties
+*.jks
+*.keystore
+
+# --- Flutter / Dart ---
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+
+# --- Android ---
+android/.gradle/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+
+# --- Прочее ---
+*.log
+analyze.log
