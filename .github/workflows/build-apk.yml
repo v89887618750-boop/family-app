@@ -1,4 +1,4 @@
-?name: Build APK
+name: Build APK
 
 on:
   push:
@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -26,23 +26,19 @@ jobs:
       - name: Restore missing platform folders
         run: flutter create . --platforms=android --project-name family_lists
 
-      # ���� ������� �� �������� � �����������: �� ����� � �������� GitHub
-      # Actions (KEYSTORE_BASE64), ��� � SUPABASE_URL / SUPABASE_ANON_KEY.
-      # ������ � ����� � ��������� �������, � ���� �� ���.
+      # Ключ подписи НЕ хранится в репозитории: он лежит в секретах GitHub
+      # Actions (KEYSTORE_BASE64), как и SUPABASE_URL / SUPABASE_ANON_KEY.
+      # Пароли и алиас — отдельные секреты, в коде их нет.
       - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::������ KEYSTORE_BASE64 �� �����. Settings > Secrets and variables > Actions > New repository secret."
+            echo "::error::Секрет KEYSTORE_BASE64 не задан. Settings -> Secrets and variables -> Actions -> New repository secret."
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/family-release.jks
-          echo "���� ������� ������� �� �������."
-          if command -v keytool >/dev/null 2>&1; then
-            keytool -list -keystore android/app/family-release.jks \
-              -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | tail -2 || true
-          fi
+          echo "Ключ подписи получен из секрета."
 
       - name: Configure release signing
         env:
@@ -51,7 +47,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::������� ������� KEYSTORE_PASSWORD, KEY_ALIAS � KEY_PASSWORD."
+            echo "::error::Задайте секреты KEYSTORE_PASSWORD, KEY_ALIAS и KEY_PASSWORD."
             exit 1
           fi
           python3 - <<'PY'
@@ -60,7 +56,7 @@ jobs:
 
           path = pathlib.Path('android/app/build.gradle')
           if not path.exists():
-              print('build.gradle �� ������ � ����������')
+              print('build.gradle не найден — пропускаем')
               raise SystemExit(0)
 
           text = path.read_text()
@@ -86,8 +82,9 @@ jobs:
               'signingConfig signingConfigs.release',
           )
           path.write_text(text)
-          print('������� ��������� ����� �������, alias =', os.environ['KEY_ALIAS'])
+          print('Подпись настроена через секреты, alias =', os.environ['KEY_ALIAS'])
           PY
+
       # КРИТИЧНО: шаблон Flutter кладёт разрешение INTERNET только в debug
       # и profile манифесты. В release-сборке интернета нет вообще — все
       # запросы падают, хотя браузер на том же телефоне работает.
@@ -242,6 +239,11 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      # Тесты слоя Supabase: жизненный цикл токенов, повторы, ошибки,
+      # валидация строк. Моки вместо реальной сети, ~2 секунды.
+      - name: Run tests
+        run: flutter test --reporter expanded
 
       # Реальный шлюз: ошибки компиляции видны сразу.
       # Строки с ошибками дополнительно превращаются в аннотации GitHub —
