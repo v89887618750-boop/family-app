@@ -355,18 +355,26 @@ class SyncRepository {
   Future<int> countPending(int since) async {
     var total = 0;
     for (final table in payloadColumns.keys) {
-      final rows = await _db.rawQuery(
-        'SELECT COUNT(*) AS c FROM $table WHERE updated_at > ?',
-        <Object?>[since],
-      );
-      total += Sqflite.firstIntValue(rows) ?? 0;
+      try {
+        final rows = await _db.rawQuery(
+          'SELECT COUNT(*) AS c FROM $table WHERE updated_at > ?',
+          <Object?>[since],
+        );
+        total += Sqflite.firstIntValue(rows) ?? 0;
+      } catch (_) {
+        // таблицы может не быть в очень старой или тестовой базе
+      }
     }
 
-    final tombstones = await _db.rawQuery(
-      'SELECT COUNT(*) AS c FROM sync_tombstones WHERE deleted_at > ?',
-      <Object?>[since],
-    );
-    total += Sqflite.firstIntValue(tombstones) ?? 0;
+    try {
+      final tombstones = await _db.rawQuery(
+        'SELECT COUNT(*) AS c FROM sync_tombstones WHERE deleted_at > ?',
+        <Object?>[since],
+      );
+      total += Sqflite.firstIntValue(tombstones) ?? 0;
+    } catch (_) {
+      // нет таблицы надгробий — считаем, что удалений в очереди нет
+    }
     return total;
   }
 
