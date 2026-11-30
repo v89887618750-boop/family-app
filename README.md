@@ -27,6 +27,7 @@ flutter test test/screens          # смоук экранов
 | `test/sync/supabase_client_test.dart` | токены, refresh по истечении, 401 → refresh + повтор, ретраи на 5xx, сеть, не-JSON, валидация, Storage |
 | `test/sync/sync_repository_test.dart` | Last Write Wins, равные метки времени, надгробия с учётом времени, комнаты, категории по имени, связи родства, `countPending` |
 | `test/sync/deferred_sync_test.dart` | автоповторы: паузы, нарастание, успех после неудач, `retryNow`, `cancel` |
+| `test/state/tasks_controller_test.dart` | контроллер «Дел»: загрузка и фильтр по комнате, вкладки today/week/regular/all, toggle (перенос регулярных), delete с надгробием, `clearCompleted` без счётчиков |
 | `test/screens/screens_smoke_test.dart` | смоук «Дела» и «Главная»: экран собирается, показывает заголовок/кнопки |
 
 Тесты с базой используют настоящий SQLite в памяти через
@@ -57,6 +58,7 @@ flutter test test/screens          # смоук экранов
 - `flutter_local_notifications` + `timezone` — локальные напоминания
 - `http` — синхронизация с Supabase напрямую через REST/Auth
   (без `supabase_flutter`: он тянет нативный `app_links`, ломающий сборку)
+- `provider` — управление состоянием (ChangeNotifier + Consumer)
 - `shared_preferences`, `image_picker`, `url_launcher`, `fl_chart`, `confetti`, `flutter_slidable`
 - `path_provider`, `share_plus` — резервная копия файлом
 - `sqflite_common_ffi` (dev) — тесты на настоящем SQLite в памяти
@@ -68,6 +70,8 @@ flutter test test/screens          # смоук экранов
 lib/
 ├── main.dart                    # тема, локализация, глобальный messenger
 ├── db/database_helper.dart      # схема, миграции, триггеры, подмена для тестов
+├── state/
+│   └── tasks_controller.dart    # состояние «Дел» (ChangeNotifier)
 ├── models/
 ├── screens/
 ├── sync/
