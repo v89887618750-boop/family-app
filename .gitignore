@@ -25,3 +25,9 @@ android/app/release/
 # --- Прочее ---
 *.log
 analyze.log
+test.log
+
+# --- Покрытие тестами (генерируется CI и локально) ---
+coverage/
+*.lcov
+coverage-pct.txt

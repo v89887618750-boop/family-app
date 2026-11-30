@@ -37,9 +37,10 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  # Pinned exact version: lint rules must not change implicitly.
+  flutter_lints: 4.0.0
   flutter_launcher_icons: ^0.13.1
-  # SQLite для тестов на обычном Dart VM (in-memory база, без телефона).
+  # SQLite for tests on the plain Dart VM (in-memory database, no phone).
   sqflite_common_ffi: ^2.3.3
 
 flutter:

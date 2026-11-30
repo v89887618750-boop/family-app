@@ -1,0 +1,29 @@
+# Настройки анализатора и линтера.
+#
+# Базовый набор правил — `flutter_lints` (закреплён в pubspec.yaml точной
+# версией). Ниже только то, что мы сознательно уточняем.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  # Сгенерированные и сторонние папки не проверяем.
+  exclude:
+    - build/**
+    - android/**
+    - .dart_tool/**
+
+  errors:
+    # Эти две вещи чаще всего попадают в ревью — делаем их заметными.
+    unused_import: warning
+    unused_local_variable: warning
+    # Недостижимый код и «мёртвые» сравнения.
+    dead_code: warning
+
+linter:
+  rules:
+    # Явные `const` там, где это возможно — меньше перестроек виджетов.
+    prefer_const_constructors: true
+    prefer_const_declarations: true
+    # Не оставляем `print` в коде приложения.
+    avoid_print: true
+    # Сравнение строк/чисел — через `==`, не через `identical`.
+    unnecessary_this: true
