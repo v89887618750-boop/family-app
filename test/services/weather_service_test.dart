@@ -142,7 +142,7 @@ void main() {
       var requests = 0;
       WeatherService.overrideClient = MockClient((request) async {
         requests++;
-        return _json(_forecastBody(temp: 10 + requests));
+        return _json(_forecastBody(temp: 10.0 + requests));
       });
 
       await WeatherService.load(city: 'Москва', lat: 55.75, lon: 37.61);
