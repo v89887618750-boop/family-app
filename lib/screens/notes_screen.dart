@@ -315,7 +315,7 @@ class _NotesScreenState extends State<NotesScreen> {
                         whereArgs: [note['id']],
                       );
                     }
-                    if (mounted) Navigator.pop(dialogContext);
+                    if (dialogContext.mounted) Navigator.pop(dialogContext);
                     await _loadNotes();
                   } catch (e) {
                     _showMessage('Ошибка: $e');

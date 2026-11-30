@@ -851,12 +851,12 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   }
 
   Widget _buildLegend() {
-    return Card(
+    return const Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [

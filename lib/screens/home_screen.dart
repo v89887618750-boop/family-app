@@ -82,6 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final db = await DatabaseHelper.instance.database;
       final members = await db.query('family_members');
       if (members.length < 2) continue;
+      if (!context.mounted) return;
 
       final picked = await askWhoAmI(context);
       if (!picked || !mounted) return;

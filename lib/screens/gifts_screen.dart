@@ -226,7 +226,7 @@ class _GiftsScreenState extends State<GiftsScreen> {
                         whereArgs: [item.id],
                       );
                     }
-                    if (mounted) Navigator.pop(dialogContext);
+                    if (dialogContext.mounted) Navigator.pop(dialogContext);
                     await _loadGifts();
                   } catch (e) {
                     _showMessage('Ошибка сохранения: $e');

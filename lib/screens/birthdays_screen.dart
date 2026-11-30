@@ -38,7 +38,9 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
           if (parts.length == 3) {
             initialDate = DateTime(int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
           }
-        } catch (e) {}
+        } catch (_) {
+          // некорректная дата - оставляем значение по умолчанию
+        }
       }
 
       final picked = await showDatePicker(
@@ -115,7 +117,7 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
                 String cleanDate = dateController.text.trim().replaceAll('.', '-').replaceAll('/', '-');
 
                 if (cleanName.isEmpty || cleanDate.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Пожалуйста, заполните Имя и Дату')),
                   );
                   return;
@@ -139,10 +141,10 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
                     // Обновляем запись. WHERE id = item.id
                     await db.update('birthdays', data, where: 'id = ?', whereArgs: [item.id]);
                   }
-                  if (mounted) Navigator.pop(context);
+                  if (context.mounted) Navigator.pop(context);
                   _loadBirthdays();
                 } catch (e) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Ошибка сохранения: $e')),
                   );
                 }

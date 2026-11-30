@@ -1017,7 +1017,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       godmotherId: godmotherId,
                     );
 
-                    if (mounted) Navigator.pop(dialogContext);
+                    if (dialogContext.mounted) Navigator.pop(dialogContext);
                     await _loadMembers();
                   } catch (e) {
                     _showMessage('Ошибка сохранения: $e');
