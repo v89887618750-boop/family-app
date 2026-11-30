@@ -54,7 +54,6 @@ class SyncResult {
 /// Конфликты решаются по принципу «побеждает более поздняя правка».
 class SyncService {
   static const String _remoteTable = 'family_data';
-  static const Duration _timeout = Duration(seconds: 30);
 
   // Клиент Supabase (токены, HTTP, ошибки, повторы) — см. supabase_client.dart.
   static SupabaseClient? _client;
