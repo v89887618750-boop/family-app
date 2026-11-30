@@ -13,6 +13,7 @@ import '../utils/app_settings.dart';
 import '../utils/build_info.dart';
 import 'supabase_client.dart';
 import 'supabase_config.dart';
+import 'sync_repository.dart';
 
 /// Ошибка синхронизации с человекочитаемым текстом.
 class SyncException implements Exception {
@@ -60,91 +61,6 @@ class SyncService {
   static String? _clientUrl;
   static String? _clientKey;
 
-  /// Какие поля каждой таблицы попадают в облако.
-  /// Порядок таблиц в [DatabaseHelper.syncTables] важен: сначала те,
-  /// на которые ссылаются другие (birthdays → family_members → relations).
-  static const Map<String, List<String>> _payloadColumns = <String, List<String>>{
-    'tasks': <String>[
-      'title',
-      'category',
-      'periodicity',
-      'isCompleted',
-      'due_date',
-      'due_time',
-      'reading_value',
-      'room_id',
-    ],
-    'purchases': <String>[
-      'title',
-      'category',
-      'periodicity',
-      'isCompleted',
-      'note',
-      'room_id',
-    ],
-    'rooms': <String>['name'],
-    'messages': <String>[
-      'author_name',
-      'author_sync_id',
-      'text',
-      'created_at',
-      'kind',
-      'photo_url',
-    ],
-    'birthdays': <String>[
-      'name',
-      'date',
-      'category',
-      'remind_days',
-      'photo_path',
-      'death_date',
-    ],
-    'gifts': <String>[
-      'title',
-      'forWhom',
-      'category',
-      'isBought',
-      'note',
-      'photo_path',
-      'reserved_by',
-    ],
-    'categories': <String>['name'],
-    'notes': <String>[
-      'title',
-      'content',
-      'date',
-      'color',
-      'category',
-      'photo_path',
-      'room_id',
-      'shared',
-    ],
-    'family_members': <String>['name', 'relation', 'photo_path'],
-    'relations': <String>['type'],
-    'meter_readings': <String>['reading_value', 'date'],
-  };
-
-  /// Проверяет, относится ли запись к текущей комнате устройства.
-  /// Общие данные (древо, ДР, вишлист, категории, чат) проходят всегда.
-  static Future<bool> _belongsToMyRoom(
-    String table,
-    Map<String, dynamic> payload,
-  ) async {
-    final isScoped = DatabaseHelper.roomScopedTables.contains(table);
-    if (!isScoped && table != 'notes') return true;
-
-    final myRoom = await AppSettings.myRoomSyncId();
-    // Комната ещё не выбрана — показываем всё, чтобы не потерять данные.
-    if (myRoom == null || myRoom.isEmpty) return true;
-
-    if (table == 'notes') {
-      final shared = payload['shared'] == 1 || payload['shared'] == true;
-      if (shared) return true;
-    }
-
-    final roomId = payload['room_id'];
-    return roomId == myRoom;
-  }
 
   // ---------------------------------------------------------------------------
   // Инициализация и состояние сессии
@@ -499,9 +415,13 @@ class SyncService {
       );
 
       var maxUpdated = since;
+      final repo = SyncRepository(
+        db,
+        roomIdProvider: AppSettings.myRoomSyncId,
+      );
       for (final row in rows) {
         try {
-          await _applyRemoteRow(db, row);
+          await repo.applyRemote(row);
         } catch (e) {
           errors.add('Получение: $e');
         }
@@ -553,16 +473,20 @@ class SyncService {
   }
 
   static Future<int> _push(Database db, int since, List<String> errors) async {
-    // ����� ��������� ���������, ��� ������� �� �������� ����������.\r
+    // Перед отправкой проверяем, что комната из настроек существует.
     await _ensureRoomSelected(db);
 
     final collected = <Map<String, dynamic>>[];
 
     try {
+      final repo = SyncRepository(
+        db,
+        roomIdProvider: AppSettings.myRoomSyncId,
+      );
       for (final table in DatabaseHelper.syncTables) {
-        await _collectLocalChanges(db, table, since, collected);
+        collected.addAll(await repo.collectChanges(table, since));
       }
-      await _collectTombstones(db, since, collected);
+      collected.addAll(await repo.collectTombstones(since));
 
       if (collected.isEmpty) return 0;
 
@@ -670,273 +594,6 @@ class SyncService {
   }
 
   // ---------------------------------------------------------------------------
-  // Сборка исходящих строк
-  // ---------------------------------------------------------------------------
-
-  static Future<void> _collectLocalChanges(
-    Database db,
-    String table,
-    int since,
-    List<Map<String, dynamic>> out,
-  ) async {
-    final rows = await db.query(
-      table,
-      where: 'updated_at > ?',
-      whereArgs: [since],
-    );
-
-    for (final row in rows) {
-      final syncId = row['sync_id'];
-      if (syncId is! String || syncId.isEmpty) continue;
-
-      final payload = <String, dynamic>{};
-      for (final column in _payloadColumns[table] ?? const <String>[]) {
-        payload[column] = row[column];
-      }
-
-      // Внешние ключи передаём как sync_id связанной записи:
-      // локальные INTEGER id на разных устройствах разные, а sync_id — общий.
-      if (table == 'family_members') {
-        payload['birthday_sync_id'] =
-            await _syncIdFor(db, 'birthdays', row['birthday_id']);
-      } else if (table == 'meter_readings') {
-        payload['task_sync_id'] =
-            await _syncIdFor(db, 'tasks', row['task_id']);
-      } else if (table == 'relations') {
-        payload['a_sync_id'] =
-            await _syncIdFor(db, 'family_members', row['a_id']);
-        payload['b_sync_id'] =
-            await _syncIdFor(db, 'family_members', row['b_id']);
-      }
-
-      // Отправляем только «своё»: записи своей комнаты и общие данные.
-      if (!await _belongsToMyRoom(table, payload)) continue;
-
-      out.add(<String, dynamic>{
-        'sync_id': syncId,
-        'table_name': table,
-        'updated_at': row['updated_at'],
-        'deleted': false,
-        'payload': payload,
-      });
-    }
-  }
-
-  static Future<void> _collectTombstones(
-    Database db,
-    int since,
-    List<Map<String, dynamic>> out,
-  ) async {
-    final rows = await db.query(
-      'sync_tombstones',
-      where: 'deleted_at > ?',
-      whereArgs: [since],
-    );
-
-    for (final row in rows) {
-      final syncId = row['sync_id'];
-      if (syncId is! String || syncId.isEmpty) continue;
-      final tableName = row['table_name'];
-
-      out.add(<String, dynamic>{
-        'sync_id': syncId,
-        'table_name': tableName is String ? tableName : '',
-        'updated_at': row['deleted_at'],
-        'deleted': true,
-        'payload': <String, dynamic>{},
-      });
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Применение входящих строк
-  // ---------------------------------------------------------------------------
-
-  static Future<void> _applyRemoteRow(
-    Database db,
-    Map<String, dynamic> remoteRow,
-  ) async {
-    final table = remoteRow['table_name'];
-    final syncId = remoteRow['sync_id'];
-    if (table is! String || syncId is! String || syncId.isEmpty) return;
-    if (!_payloadColumns.containsKey(table)) return;
-
-    final local = await _findLocalBySyncId(db, table, syncId);
-
-    // Чистим локальные копии с тем же sync_id (появлялись после старых сборок):
-    // иначе одна и та же строка приезжает дважды и ломает отправку в облако.
-    if (local != null) {
-      await db.delete(
-        table,
-        where: 'sync_id = ? AND id != ?',
-        whereArgs: [syncId, local['id']],
-      );
-    }
-
-    // Удаление с другого устройства.
-    if (remoteRow['deleted'] == true) {
-      if (local != null) {
-        await db.delete(table, where: 'id = ?', whereArgs: [local['id']]);
-      }
-      return;
-    }
-
-    final timestamp = _asInt(remoteRow['updated_at']);
-    final payloadRaw = remoteRow['payload'];
-    final payload = payloadRaw is Map<String, dynamic>
-        ? payloadRaw
-        : (payloadRaw is Map
-            ? Map<String, dynamic>.from(payloadRaw)
-            : const <String, dynamic>{});
-
-    // Записи чужих комнат к нам не применяем — они не для этого устройства.
-    if (!await _belongsToMyRoom(table, payload)) return;
-
-    final values = <String, dynamic>{};
-    for (final column in _payloadColumns[table] ?? const <String>[]) {
-      if (payload.containsKey(column)) {
-        values[column] = payload[column];
-      }
-    }
-
-    // Внешние ключи: sync_id → локальный id.
-    if (table == 'family_members') {
-      values['birthday_id'] =
-          await _localIdFor(db, 'birthdays', payload['birthday_sync_id']);
-    } else if (table == 'meter_readings') {
-      final taskId = await _localIdFor(db, 'tasks', payload['task_sync_id']);
-      if (taskId == null) return; // без задачи показание бессмысленно
-      values['task_id'] = taskId;
-    } else if (table == 'relations') {
-      final aId = await _localIdFor(db, 'family_members', payload['a_sync_id']);
-      final bId = await _localIdFor(db, 'family_members', payload['b_sync_id']);
-      if (aId == null || bId == null) return;
-      values['a_id'] = aId;
-      values['b_id'] = bId;
-    }
-
-    if (local == null) {
-      values['sync_id'] = syncId;
-      values['updated_at'] = timestamp > 0 ? timestamp : 1;
-
-      // У категорий уникально имя: на разных устройствах одна и та же
-      // категория имеет разные sync_id. Ищем совпадение по имени, иначе
-      // INSERT упадёт на UNIQUE constraint.
-      if (table == 'categories') {
-        final name = values['name'];
-        if (name is String && name.isNotEmpty) {
-          final byName = await db.query(
-            'categories',
-            where: 'name = ?',
-            whereArgs: [name],
-            limit: 1,
-          );
-          if (byName.isNotEmpty) {
-            // Присваиваем общей записи идентификатор из облака.
-            await db.update(
-              'categories',
-              <String, dynamic>{
-                'sync_id': syncId,
-                'updated_at': timestamp > 0 ? timestamp : 1,
-              },
-              where: 'id = ?',
-              whereArgs: [byName.first['id']],
-            );
-            return;
-          }
-        }
-      }
-
-      // REPLACE, а не INSERT: у связей уникальна тройка «кто-кому-тип».
-      // Иначе приезд из облака падал бы на конфликте.
-      await db.insert(table, values, conflictAlgorithm: ConflictAlgorithm.replace);
-      return;
-    }
-
-    final localTimestamp = _asInt(local['updated_at']);
-    if (timestamp > localTimestamp) {
-      // updated_at передаём явно — триггер сохранит его как есть.
-      values['updated_at'] = timestamp;
-      await db.update(
-        table,
-        values,
-        where: 'id = ?',
-        whereArgs: [local['id']],
-      );
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Вспомогательные запросы
-  // ---------------------------------------------------------------------------
-
-  static Map<String, dynamic> _decodeMap(String body) {
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {
-      // тело не JSON — ничего страшного
-    }
-    return <String, dynamic>{};
-  }
-
-  static int _asInt(Object? value) {
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    return int.tryParse(value?.toString() ?? '') ?? 0;
-  }
-
-  static Future<Map<String, dynamic>?> _findLocalBySyncId(
-    Database db,
-    String table,
-    String syncId,
-  ) async {
-    final rows = await db.query(
-      table,
-      where: 'sync_id = ?',
-      whereArgs: [syncId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    return rows.first;
-  }
-
-  static Future<String?> _syncIdFor(
-    Database db,
-    String table,
-    Object? localId,
-  ) async {
-    if (localId == null) return null;
-    final rows = await db.query(
-      table,
-      columns: ['sync_id'],
-      where: 'id = ?',
-      whereArgs: [localId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    final value = rows.first['sync_id'];
-    if (value is String && value.isNotEmpty) return value;
-    return null;
-  }
-
-  static Future<int?> _localIdFor(
-    Database db,
-    String table,
-    Object? syncId,
-  ) async {
-    if (syncId is! String || syncId.isEmpty) return null;
-    final rows = await db.query(
-      table,
-      columns: ['id'],
-      where: 'sync_id = ?',
-      whereArgs: [syncId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    return rows.first['id'] as int?;
-  }
-
   static Future<int> _readMeta(Database db, String key) async {
     final rows = await db.query(
       'sync_meta',

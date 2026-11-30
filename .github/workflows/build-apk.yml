@@ -240,8 +240,13 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # Тесты слоя Supabase: жизненный цикл токенов, повторы, ошибки,
-      # валидация строк. Моки вместо реальной сети, ~2 секунды.
+      # libsqlite3 нужен тестам репозитория: они гоняются на настоящем SQLite
+      # в памяти (sqflite_common_ffi), а не на моках.
+      - name: Install sqlite for tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-0 libsqlite3-dev
+
+      # Тесты слоёв Supabase и синхронизации: токены, повторы, ошибки,
+      # валидация, применение удалённых строк, надгробия.
       - name: Run tests
         run: flutter test --reporter expanded
 

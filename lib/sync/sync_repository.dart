@@ -1,0 +1,384 @@
+import 'package:sqflite/sqflite.dart';
+
+/// Что произошло при применении входящей строки — удобно и для логов,
+/// и для тестов.
+enum ApplyOutcome {
+  /// Строки не было — вставили.
+  inserted,
+
+  /// Строка была и пришла более свежая — обновили.
+  updated,
+
+  /// Пришло удаление — локальную строку убрали.
+  deleted,
+
+  /// Пропустили: чужая комната, неизвестная таблица, битые данные.
+  skipped,
+
+  /// Категория с таким же именем уже была — ей присвоили sync_id из облака.
+  adopted,
+}
+
+/// Слой доступа к локальной БД для синхронизации: сбор исходящих строк
+/// (payload + внешние ключи + надгробия) и применение входящих.
+///
+/// Здесь нет HTTP: только SQLite. Благодаря этому слой тестируется
+/// на in-memory базе без сети и без телефона.
+class SyncRepository {
+  SyncRepository(
+    this._db, {
+    Future<String?> Function()? roomIdProvider,
+  }) : _roomIdProvider = roomIdProvider;
+
+  final Database _db;
+
+  /// Откуда брать текущую комнату устройства. В приложении — из настроек,
+  /// в тестах — подставляем функцию-заглушку.
+  final Future<String?> Function()? _roomIdProvider;
+
+  /// Какие поля каждой таблицы попадают в облако.
+  ///
+  /// Порядок таблиц в [DatabaseHelper.syncTables] важен: сначала те,
+  /// на которые ссылаются другие (birthdays → family_members → relations).
+  static const Map<String, List<String>> payloadColumns =
+      <String, List<String>>{
+    'tasks': <String>[
+      'title',
+      'category',
+      'periodicity',
+      'isCompleted',
+      'due_date',
+      'due_time',
+      'reading_value',
+      'room_id',
+    ],
+    'purchases': <String>[
+      'title',
+      'category',
+      'periodicity',
+      'isCompleted',
+      'note',
+      'room_id',
+    ],
+    'rooms': <String>['name'],
+    'messages': <String>[
+      'author_name',
+      'author_sync_id',
+      'text',
+      'created_at',
+      'kind',
+      'photo_url',
+    ],
+    'birthdays': <String>[
+      'name',
+      'date',
+      'category',
+      'remind_days',
+      'photo_path',
+      'death_date',
+    ],
+    'gifts': <String>[
+      'title',
+      'forWhom',
+      'category',
+      'isBought',
+      'note',
+      'photo_path',
+      'reserved_by',
+    ],
+    'categories': <String>['name'],
+    'notes': <String>[
+      'title',
+      'content',
+      'date',
+      'color',
+      'category',
+      'photo_path',
+      'room_id',
+      'shared',
+    ],
+    'family_members': <String>['name', 'relation', 'photo_path'],
+    'relations': <String>['type'],
+    'meter_readings': <String>['reading_value', 'date'],
+  };
+
+  /// Таблицы, данные которых принадлежат только своей комнате.
+  /// Заметки — особый случай: они комнатные, но могут быть общими.
+  static const List<String> roomScopedTables = <String>['tasks', 'purchases'];
+
+  /// Знает ли слой эту таблицу.
+  static bool isKnownTable(String table) => payloadColumns.containsKey(table);
+
+  // ---------------------------------------------------------------------------
+  // Исходящие строки
+  // ---------------------------------------------------------------------------
+
+  /// Строки таблицы, изменённые после [since], в виде строк для облака.
+  Future<List<Map<String, dynamic>>> collectChanges(
+    String table,
+    int since,
+  ) async {
+    if (!isKnownTable(table)) return <Map<String, dynamic>>[];
+
+    final rows = await _db.query(
+      table,
+      where: 'updated_at > ?',
+      whereArgs: <Object?>[since],
+    );
+
+    final out = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final syncId = row['sync_id'];
+      if (syncId is! String || syncId.isEmpty) continue;
+
+      final payload = <String, dynamic>{};
+      for (final column in payloadColumns[table]!) {
+        payload[column] = row[column];
+      }
+
+      // Внешние ключи передаём как sync_id связанной записи: локальные
+      // INTEGER id на разных телефонах разные, а sync_id — общий.
+      if (table == 'family_members') {
+        payload['birthday_sync_id'] =
+            await _syncIdFor('birthdays', row['birthday_id']);
+      } else if (table == 'meter_readings') {
+        payload['task_sync_id'] = await _syncIdFor('tasks', row['task_id']);
+      } else if (table == 'relations') {
+        payload['a_sync_id'] =
+            await _syncIdFor('family_members', row['a_id']);
+        payload['b_sync_id'] =
+            await _syncIdFor('family_members', row['b_id']);
+      }
+
+      // Отправляем только «своё»: записи своей комнаты и общие данные.
+      if (!await belongsToMyRoom(table, payload)) continue;
+
+      out.add(<String, dynamic>{
+        'sync_id': syncId,
+        'table_name': table,
+        'updated_at': row['updated_at'],
+        'deleted': false,
+        'payload': payload,
+      });
+    }
+    return out;
+  }
+
+  /// Удаления, зафиксированные после [since], в виде строк для облака.
+  Future<List<Map<String, dynamic>>> collectTombstones(int since) async {
+    final rows = await _db.query(
+      'sync_tombstones',
+      where: 'deleted_at > ?',
+      whereArgs: <Object?>[since],
+    );
+
+    final out = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final syncId = row['sync_id'];
+      if (syncId is! String || syncId.isEmpty) continue;
+      final tableName = row['table_name'];
+
+      out.add(<String, dynamic>{
+        'sync_id': syncId,
+        'table_name': tableName is String ? tableName : '',
+        'updated_at': row['deleted_at'],
+        'deleted': true,
+        'payload': <String, dynamic>{},
+      });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Входящие строки
+  // ---------------------------------------------------------------------------
+
+  Future<ApplyOutcome> applyRemote(Map<String, dynamic> remoteRow) async {
+    final table = remoteRow['table_name'];
+    final syncId = remoteRow['sync_id'];
+    if (table is! String || syncId is! String || syncId.isEmpty) {
+      return ApplyOutcome.skipped;
+    }
+    if (!isKnownTable(table)) return ApplyOutcome.skipped;
+
+    var local = await _findLocalBySyncId(table, syncId);
+
+    // Чистим локальные копии с тем же sync_id (появлялись после старых
+    // сборок): иначе одна и та же строка приезжает дважды и ломает отправку.
+    if (local != null) {
+      await _db.delete(
+        table,
+        where: 'sync_id = ? AND id != ?',
+        whereArgs: <Object?>[syncId, local['id']],
+      );
+    }
+
+    // Удаление с другого устройства.
+    if (remoteRow['deleted'] == true) {
+      if (local == null) return ApplyOutcome.skipped;
+      await _db.delete(table, where: 'id = ?', whereArgs: <Object?>[local['id']]);
+      return ApplyOutcome.deleted;
+    }
+
+    final timestamp = asInt(remoteRow['updated_at']);
+    final payloadRaw = remoteRow['payload'];
+    final payload = payloadRaw is Map<String, dynamic>
+        ? payloadRaw
+        : (payloadRaw is Map
+            ? Map<String, dynamic>.from(payloadRaw)
+            : const <String, dynamic>{});
+
+    // Записи чужих комнат к нам не применяем — они не для этого устройства.
+    if (!await belongsToMyRoom(table, payload)) return ApplyOutcome.skipped;
+
+    final values = <String, dynamic>{};
+    for (final column in payloadColumns[table]!) {
+      if (payload.containsKey(column)) {
+        values[column] = payload[column];
+      }
+    }
+
+    // Внешние ключи: sync_id → локальный id.
+    if (table == 'family_members') {
+      values['birthday_id'] =
+          await _localIdFor('birthdays', payload['birthday_sync_id']);
+    } else if (table == 'meter_readings') {
+      final taskId = await _localIdFor('tasks', payload['task_sync_id']);
+      if (taskId == null) return ApplyOutcome.skipped; // без задачи нет смысла
+      values['task_id'] = taskId;
+    } else if (table == 'relations') {
+      final aId = await _localIdFor('family_members', payload['a_sync_id']);
+      final bId = await _localIdFor('family_members', payload['b_sync_id']);
+      if (aId == null || bId == null) return ApplyOutcome.skipped;
+      values['a_id'] = aId;
+      values['b_id'] = bId;
+    }
+
+    if (local == null) {
+      values['sync_id'] = syncId;
+      values['updated_at'] = timestamp > 0 ? timestamp : 1;
+
+      // У категорий уникально имя: на разных устройствах одна и та же
+      // категория имеет разные sync_id. Ищем совпадение по имени, иначе
+      // INSERT упадёт на UNIQUE constraint.
+      if (table == 'categories') {
+        final name = values['name'];
+        if (name is String && name.isNotEmpty) {
+          final byName = await _db.query(
+            'categories',
+            where: 'name = ?',
+            whereArgs: <Object?>[name],
+            limit: 1,
+          );
+          if (byName.isNotEmpty) {
+            await _db.update(
+              'categories',
+              <String, dynamic>{
+                'sync_id': syncId,
+                'updated_at': timestamp > 0 ? timestamp : 1,
+              },
+              where: 'id = ?',
+              whereArgs: <Object?>[byName.first['id']],
+            );
+            return ApplyOutcome.adopted;
+          }
+        }
+      }
+
+      // REPLACE, а не INSERT: у связей уникальна тройка «кто-кому-тип».
+      await _db.insert(
+        table,
+        values,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      return ApplyOutcome.inserted;
+    }
+
+    final localTimestamp = asInt(local['updated_at']);
+    if (timestamp <= localTimestamp) return ApplyOutcome.skipped;
+
+    // updated_at передаём явно — триггер сохранит его как есть.
+    values['updated_at'] = timestamp;
+    await _db.update(
+      table,
+      values,
+      where: 'id = ?',
+      whereArgs: <Object?>[local['id']],
+    );
+    return ApplyOutcome.updated;
+  }
+
+  /// Относится ли строка к текущей комнате устройства.
+  /// Древо, дни рождения, вишлист, категории, комнаты и чат — общие.
+  Future<bool> belongsToMyRoom(
+    String table,
+    Map<String, dynamic> payload,
+  ) async {
+    final isScoped = roomScopedTables.contains(table);
+    if (!isScoped && table != 'notes') return true;
+
+    final myRoom = await (_roomIdProvider?.call() ?? Future<String?>.value());
+    // Комната ещё не выбрана — показываем всё, чтобы не потерять данные.
+    if (myRoom == null || myRoom.isEmpty) return true;
+
+    if (table == 'notes') {
+      final shared = payload['shared'] == 1 || payload['shared'] == true;
+      if (shared) return true;
+    }
+
+    return payload['room_id'] == myRoom;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Вспомогательные запросы
+  // ---------------------------------------------------------------------------
+
+  Future<Map<String, dynamic>?> _findLocalBySyncId(
+    String table,
+    String syncId,
+  ) async {
+    final rows = await _db.query(
+      table,
+      where: 'sync_id = ?',
+      whereArgs: <Object?>[syncId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<String?> _syncIdFor(String table, Object? localId) async {
+    if (localId == null) return null;
+    final rows = await _db.query(
+      table,
+      columns: <String>['sync_id'],
+      where: 'id = ?',
+      whereArgs: <Object?>[localId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final value = rows.first['sync_id'];
+    if (value is String && value.isNotEmpty) return value;
+    return null;
+  }
+
+  Future<int?> _localIdFor(String table, Object? syncId) async {
+    if (syncId is! String || syncId.isEmpty) return null;
+    final rows = await _db.query(
+      table,
+      columns: <String>['id'],
+      where: 'sync_id = ?',
+      whereArgs: <Object?>[syncId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['id'] as int?;
+  }
+
+  /// Приводит значение из JSON к int (сервер может прислать double/строку).
+  static int asInt(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+}
