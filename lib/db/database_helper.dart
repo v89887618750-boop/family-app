@@ -336,8 +336,10 @@ class DatabaseHelper {
   /// РІРЅСѓС‚СЂРё С‚СЂРёРіРіРµСЂР° РЅРµ РІС‹Р·С‹РІР°РµС‚ СЌС‚РѕС‚ Р¶Рµ С‚СЂРёРіРіРµСЂ РїРѕРІС‚РѕСЂРЅРѕ.
   Future<void> _createSyncTriggers(Database db) async {
     for (final table in syncTables) {
+      // Пересоздаём триггеры: старые базы получают актуальную версию
+      // (миллисекундная точность updated_at).
+      await db.execute('DROP TRIGGER IF EXISTS trg_${table}_insert');
       await db.execute('''
-        DROP TRIGGER IF EXISTS trg_${table}_insert;
         CREATE TRIGGER IF NOT EXISTS trg_${table}_insert
         AFTER INSERT ON $table
         BEGIN
@@ -352,8 +354,8 @@ class DatabaseHelper {
         END
       ''');
 
+      await db.execute('DROP TRIGGER IF EXISTS trg_${table}_update');
       await db.execute('''
-        DROP TRIGGER IF EXISTS trg_${table}_update;
         CREATE TRIGGER IF NOT EXISTS trg_${table}_update
         AFTER UPDATE ON $table
         BEGIN
