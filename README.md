@@ -1,9 +1,34 @@
 # Volkov Family App
 
+[![Build APK](https://github.com/v89887618750-boop/family-app/actions/workflows/build-apk.yml/badge.svg)](https://github.com/v89887618750-boop/family-app/actions/workflows/build-apk.yml)
+![Coverage](https://raw.githubusercontent.com/v89887618750-boop/family-app/badges/coverage.svg)
+
 Семейный помощник на Flutter (Android): дела, покупки, дни рождения, семья,
 фамильное древо, семейный блокнот и Wishlist. Данные хранятся локально в SQLite
 (`sqflite`), есть необязательная синхронизация между устройствами через
 Supabase (один общий аккаунт семьи).
+
+## Тесты
+
+```bash
+flutter test                       # все тесты
+flutter test --coverage            # + coverage/lcov.info
+flutter test test/utils            # только утилиты
+flutter test test/sync             # синхронизация и Supabase
+```
+
+| Файл | Что проверяет |
+|---|---|
+| `test/utils/person_utils_test.dart` | разбор дат (ISO, `ДД.ММ.ГГГГ`, слэши, мусор, 31.02), склонения, возраст, `lifespanText`, `storageDate`, разбор ФИО, короткое имя, пол по родству |
+| `test/db/database_helper_test.dart` | версия схемы (19), сидинг категорий, комната по умолчанию, `PRAGMA foreign_keys`, триггеры `sync_id`/`updated_at`, CRUD, CASCADE, миграция старой базы v5 → v19 с сохранением данных |
+| `test/sync/supabase_client_test.dart` | токены (сохранение, refresh по истечении, 401 → refresh + повтор), ретраи на 5xx, сетевые ошибки, не-JSON, валидация отправки, Storage-загрузка |
+| `test/sync/sync_repository_test.dart` | Last Write Wins, равные метки времени, удаление-надгробие с учётом времени, фильтр по комнате, общие заметки, категории по имени, связи родства через `sync_id`, сбор изменений и надгробий |
+| `test/screens/screens_smoke_test.dart` | смоук «Дела» и «Главная»: экран собирается, показывает заголовок/кнопки, не бросает исключений на пустой базе |
+
+Тесты с базой используют настоящий SQLite в памяти через
+`sqflite_common_ffi` (dev-зависимость), а не моки. В CI прогоняется
+`flutter test --coverage`, процент покрытия пишется в Summary сборки,
+а SVG-бейдж обновляется в ветке `badges`.
 
 ## Экраны
 
