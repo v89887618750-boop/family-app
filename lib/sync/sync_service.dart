@@ -594,6 +594,22 @@ class SyncService {
   }
 
   // ---------------------------------------------------------------------------
+  // Вспомогательные методы
+  // ---------------------------------------------------------------------------
+
+  /// Тело ответа как Map; не-JSON даёт пустую карту (текст ошибки всё равно покажем).
+  static Map<String, dynamic> _decodeMap(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // тело не JSON — ничего страшного
+    }
+    return <String, dynamic>{};
+  }
+
+  static int _asInt(Object? value) => SyncRepository.asInt(value);
+
   static Future<int> _readMeta(Database db, String key) async {
     final rows = await db.query(
       'sync_meta',
