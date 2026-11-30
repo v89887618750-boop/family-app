@@ -52,7 +52,7 @@ void main() {
   group('схема и создание базы', () {
     test('открывается актуальная версия схемы', () async {
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 19);
+      expect(await db.getVersion(), 20);
     });
 
     test('базовые категории засеяны', () async {
@@ -180,7 +180,7 @@ void main() {
   });
 
   group('миграции', () {
-    test('старая база v5 доводится до v19 и данные сохраняются', () async {
+    test('старая база v5 доводится до v20 и данные сохраняются', () async {
       final dir = await Directory.systemTemp.createTemp('family_db_test');
       final path = '${dir.path}/family_lists.db';
       await _createOldDatabase(path);
@@ -188,7 +188,7 @@ void main() {
       DatabaseHelper.testPath = path;
 
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 19);
+      expect(await db.getVersion(), 20);
 
       // Колонки, которых не было в v5, появились.
       final columns = await db.rawQuery('PRAGMA table_info(tasks)');

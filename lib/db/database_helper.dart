@@ -21,7 +21,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 19;
+  static const int _dbVersion = 20;
   static const String _dbName = 'family_lists.db';
 
   /// РўР°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹Рµ СѓС‡Р°СЃС‚РІСѓСЋС‚ РІ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
@@ -288,13 +288,13 @@ class DatabaseHelper {
 
   Future<void> _seedCategories(Database db) async {
     const defaults = <String>[
-      'РћР±С‰РµРµ',
-      'Р”РѕРј',
-      'РЎРµРјСЊСЏ',
-      'Р›РёС‡РЅРѕРµ',
-      'Р Р°Р±РѕС‚Р°',
-      'РџСЂР°Р·РґРЅРёРє',
-    ];
+        'Общее',
+        'Дом',
+        'Семья',
+        'Личное',
+        'Работа',
+        'Праздник',
+      ];
     for (final cat in defaults) {
       await db.insert(
         'categories',
@@ -337,6 +337,7 @@ class DatabaseHelper {
   Future<void> _createSyncTriggers(Database db) async {
     for (final table in syncTables) {
       await db.execute('''
+        DROP TRIGGER IF EXISTS trg_${table}_insert;
         CREATE TRIGGER IF NOT EXISTS trg_${table}_insert
         AFTER INSERT ON $table
         BEGIN
@@ -344,7 +345,7 @@ class DatabaseHelper {
           SET sync_id = COALESCE(NEW.sync_id, lower(hex(randomblob(16)))),
               updated_at = CASE
                 WHEN NEW.updated_at IS NULL OR NEW.updated_at = 0
-                THEN CAST(strftime('%s', 'now') AS INTEGER) * 1000
+                THEN CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
                 ELSE NEW.updated_at
               END
           WHERE id = NEW.id;
@@ -352,13 +353,14 @@ class DatabaseHelper {
       ''');
 
       await db.execute('''
+        DROP TRIGGER IF EXISTS trg_${table}_update;
         CREATE TRIGGER IF NOT EXISTS trg_${table}_update
         AFTER UPDATE ON $table
         BEGIN
           UPDATE $table
           SET updated_at = CASE
                 WHEN NEW.updated_at IS OLD.updated_at
-                THEN CAST(strftime('%s', 'now') AS INTEGER) * 1000
+                THEN CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
                 ELSE NEW.updated_at
               END
           WHERE id = NEW.id AND NEW.sync_id IS NOT NULL;
