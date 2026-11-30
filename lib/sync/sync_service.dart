@@ -642,40 +642,10 @@ class SyncService {
     return 'Ошибка сети: $text';
   }
 
-  static String _restErrorText(http.Response response) {
-    final body = _decodeMap(response.body);
-    final raw = body['message'] ?? body['error_description'] ?? body['hint'];
-    final text = raw is String ? raw : '';
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      return 'Нет доступа к данным: войдите в аккаунт заново.';
-    }
-    if (response.statusCode == 404) {
-      return 'Таблица family_data не найдена. Выполните supabase/schema.sql '
-          'в Supabase → SQL Editor.';
-    }
-    if (text.contains('row-level security') ||
-        text.contains('new row violates row-level security')) {
-      return 'RLS заблокировал запись. Проверьте политики из supabase/schema.sql.';
-    }
-    if (text.isNotEmpty) return text;
-    return 'Ошибка ${response.statusCode} при обращении к облаку.';
-  }
 
   // ---------------------------------------------------------------------------
   // Вспомогательные методы
   // ---------------------------------------------------------------------------
-
-  /// Тело ответа как Map; не-JSON даёт пустую карту (текст ошибки всё равно покажем).
-  static Map<String, dynamic> _decodeMap(String body) {
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {
-      // тело не JSON — ничего страшного
-    }
-    return <String, dynamic>{};
-  }
 
   static int _asInt(Object? value) => SyncRepository.asInt(value);
 

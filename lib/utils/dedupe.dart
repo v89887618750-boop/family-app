@@ -124,7 +124,7 @@ Future<int> mergeDuplicateGroup(DuplicateGroup group) async {
 
 /// Короткое описание группы для интерфейса.
 String duplicateGroupLabel(DuplicateGroup group) {
-  final parts = <String>['${group.name}'];
+  final parts = <String>[group.name];
   final date = group.birthDate;
   if (date != null && date.isNotEmpty) {
     final parsed = parseFlexibleDate(date);

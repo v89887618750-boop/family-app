@@ -16,6 +16,7 @@ Future<bool> askWhoAmI(BuildContext context) async {
   if (!context.mounted) return false;
 
   final currentSyncId = await AppSettings.myMemberSyncId();
+  if (!context.mounted) return false;
 
   final picked = await showDialog<Map<String, dynamic>>(
     context: context,

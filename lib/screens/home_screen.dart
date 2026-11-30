@@ -84,9 +84,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (members.length < 2) continue;
       if (!context.mounted) return;
 
+      // Линтер не связывает проверку context.mounted внутри цикла с вызовом.
       // ignore: use_build_context_synchronously
-      // Контекст проверен выше (context.mounted), но линтер не связывает
-      // проверку внутри цикла с вызовом ниже.
       final picked = await askWhoAmI(context);
       if (!picked || !mounted) return;
 

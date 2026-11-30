@@ -26,7 +26,7 @@ void main() {
     await DatabaseHelper.resetForTests();
   });
 
-  Future<void> _pump(WidgetTester tester, Widget screen) async {
+  Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('ru'),
@@ -41,7 +41,7 @@ void main() {
 
   group('TasksScreen', () {
     testWidgets('показывает заголовок и кнопку добавления', (tester) async {
-      await _pump(tester, const TasksScreen());
+      await pumpScreen(tester, const TasksScreen());
 
       expect(find.text('Список дел'), findsOneWidget);
       expect(find.byType(FloatingActionButton), findsOneWidget);
@@ -50,7 +50,7 @@ void main() {
 
     testWidgets('на пустой базе не падает и показывает пустое состояние',
         (tester) async {
-      await _pump(tester, const TasksScreen());
+      await pumpScreen(tester, const TasksScreen());
 
       expect(find.byType(Scaffold), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -59,14 +59,14 @@ void main() {
 
   group('DashboardScreen', () {
     testWidgets('приветствует пользователя из настроек', (tester) async {
-      await _pump(tester, DashboardScreen(onNavigateToTab: (_) {}));
+      await pumpScreen(tester, DashboardScreen(onNavigateToTab: (_) {}));
 
       expect(find.text('Добро пожаловать!'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('кнопка добавления открывает экран выбора', (tester) async {
-      await _pump(tester, DashboardScreen(onNavigateToTab: (_) {}));
+      await pumpScreen(tester, DashboardScreen(onNavigateToTab: (_) {}));
 
       // На дашборде есть иконки-действия; проверяем, что хотя бы одна
       // интерактивная кнопка доступна.
