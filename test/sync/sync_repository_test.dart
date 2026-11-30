@@ -175,10 +175,20 @@ void main() {
         _taskRow(updatedAt: 100, title: 'Устаревшая'),
       );
 
-      expect(outcome, ApplyOutcome.skipped);
+      expect(outcome, ApplyOutcome.keptLocal);
       final rows = await db.query('tasks');
       expect(rows.first['title'], 'Свежая');
       expect(rows.first['updated_at'], 300);
+    });
+
+    test('равное updated_at ничего не меняет', () async {
+      await repo.applyRemote(_taskRow(updatedAt: 300, title: 'Первая'));
+      final outcome = await repo.applyRemote(
+        _taskRow(updatedAt: 300, title: 'Вторая'),
+      );
+
+      expect(outcome, ApplyOutcome.skipped);
+      expect((await db.query('tasks')).first['title'], 'Первая');
     });
 
     test('дубли с одинаковым sync_id схлопываются в одну строку', () async {
@@ -218,6 +228,27 @@ void main() {
 
       expect(outcome, ApplyOutcome.deleted);
       expect(await db.query('tasks'), isEmpty);
+    });
+
+    test('удаление старше локальной правки не теряет данные', () async {
+      await repo.applyRemote(
+        _taskRow(updatedAt: 500, title: 'Правка после удаления'),
+      );
+
+      final outcome = await repo.applyRemote(<String, dynamic>{
+        'sync_id': 'task-sync-1',
+        'table_name': 'tasks',
+        'updated_at': 100, // удаление случилось раньше локальной правки
+        'deleted': true,
+        'payload': <String, dynamic>{},
+      });
+
+      expect(outcome, ApplyOutcome.keptLocal);
+      final rows = await db.query('tasks');
+      expect(rows, hasLength(1));
+      expect(rows.first['title'], 'Правка после удаления');
+      // updated_at поднят, чтобы строка ушла обратно в облако и победила.
+      expect(rows.first['updated_at'], greaterThan(500));
     });
 
     test('строка чужой комнаты не применяется', () async {

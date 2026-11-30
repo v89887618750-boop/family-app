@@ -62,44 +62,6 @@ supabase/schema.sql            # SQL для облака (таблица + RLS)
 > `service_role`-ключ приложению не нужен — не добавляйте его никуда.
 > Без ключей приложение работает полностью локально, данные в облако не уходят.
 
-## Подпись APK (release keystore)
-
-Ключ подписи **не хранится в репозитории**. Он, как и ключи Supabase, лежит
-в зашифрованных секретах GitHub Actions — в коде и в git-истории его нет.
-
-GitHub → **Settings → Secrets and variables → Actions** → New repository secret:
-
-| Секрет | Что содержит |
-|---|---|
-| `KEYSTORE_BASE64` | файл `family-release.jks`, закодированный в base64 (одна строка) |
-| `KEYSTORE_PASSWORD` | пароль хранилища ключей |
-| `KEY_ALIAS` | алиас ключа внутри хранилища (например `family`) |
-| `KEY_PASSWORD` | пароль самого ключа |
-
-Как получить `KEYSTORE_BASE64` из файла `.jks`:
-
-```bash
-# Linux / macOS
-base64 -w 0 family-release.jks
-# Windows PowerShell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("family-release.jks"))
-```
-
-Сборка (`/.github/workflows/build-apk.yml`) декодирует секрет во временный
-`android/app/family-release.jks`, подставляет пароли через `System.getenv`
-в `signingConfigs.release` и подписывает APK. Если секреты не заданы, шаг
-падает с понятной ошибкой — молча собрать неподписанный APK нельзя.
-
-Важно: ключ подписи должен быть **один и тот же** между релизами, иначе
-Android не даст установить APK поверх предыдущей версии. Поэтому ключ
-хранится в секрете, а не генерируется заново при каждой сборке.
-В `.gitignore` добавлены `*.jks`, `*.keystore`, `android/key.properties`.
-
-Если ключ нужно **заменить** (ротация): сгенерировать новый `.jks`, положить
-его base64 в `KEYSTORE_BASE64`, обновить пароли в секретах — и один раз
-переустановить приложение на телефонах (подпись изменится).
-
-
 ## Сборка APK
 
 В репозитории хранятся только `lib/` и `pubspec.yaml`, платформенная папка

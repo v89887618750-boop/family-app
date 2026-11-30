@@ -226,6 +226,12 @@ class _SyncScreenState extends State<SyncScreen> {
           'Получено из облака: ${result.pulled}',
           'Отправлено в облако: ${result.pushed}',
         ];
+        if (result.conflicts > 0) {
+          lines.add(
+            'Конфликтов: ${result.conflicts} — победила более поздняя правка '
+            'на этом телефоне.',
+          );
+        }
         if (result.hasErrors) {
           lines.add('');
           lines.add('Ошибки:');

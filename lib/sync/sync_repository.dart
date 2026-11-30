@@ -17,6 +17,11 @@ enum ApplyOutcome {
 
   /// Категория с таким же именем уже была — ей присвоили sync_id из облака.
   adopted,
+
+  /// Конфликт: локальная правка новее пришедшей — оставили локальную.
+  ///
+  /// Так работает Last Write Wins: победитель определяется по `updated_at`.
+  keptLocal,
 }
 
 /// Слой доступа к локальной БД для синхронизации: сбор исходящих строк
@@ -213,9 +218,20 @@ class SyncRepository {
       );
     }
 
-    // Удаление с другого устройства.
+    // Удаление с другого устройства. Удаление — такое же изменение,
+    // поэтому сравниваем его время с локальным (Last Write Wins).
     if (remoteRow['deleted'] == true) {
       if (local == null) return ApplyOutcome.skipped;
+
+      final deletionAt = asInt(remoteRow['updated_at']);
+      final localTime = asInt(local['updated_at']);
+      if (localTime > deletionAt) {
+        // Локальная правка новее удаления: оставляем строку и поднимаем
+        // её updated_at, чтобы она снова ушла в облако и победила.
+        await _touch(table, local['id']);
+        return ApplyOutcome.keptLocal;
+      }
+
       await _db.delete(table, where: 'id = ?', whereArgs: <Object?>[local['id']]);
       return ApplyOutcome.deleted;
     }
@@ -295,7 +311,9 @@ class SyncRepository {
     }
 
     final localTimestamp = asInt(local['updated_at']);
-    if (timestamp <= localTimestamp) return ApplyOutcome.skipped;
+    // Last Write Wins: побеждает запись с большим updated_at.
+    if (timestamp < localTimestamp) return ApplyOutcome.keptLocal;
+    if (timestamp == localTimestamp) return ApplyOutcome.skipped;
 
     // updated_at передаём явно — триггер сохранит его как есть.
     values['updated_at'] = timestamp;
@@ -332,6 +350,18 @@ class SyncRepository {
   // ---------------------------------------------------------------------------
   // Вспомогательные запросы
   // ---------------------------------------------------------------------------
+
+  /// Поднимает `updated_at` строки, чтобы она попала в следующую отправку.
+  Future<void> _touch(String table, Object? id) async {
+    await _db.update(
+      table,
+      <String, dynamic>{
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: <Object?>[id],
+    );
+  }
 
   Future<Map<String, dynamic>?> _findLocalBySyncId(
     String table,

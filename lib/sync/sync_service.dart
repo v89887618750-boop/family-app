@@ -30,11 +30,16 @@ class SyncResult {
   SyncResult({
     this.pulled = 0,
     this.pushed = 0,
+    this.conflicts = 0,
     this.errors = const <String>[],
   });
 
   final int pulled;
   final int pushed;
+
+  /// Сколько входящих строк проиграли локальной правке (Last Write Wins).
+  final int conflicts;
+
   final List<String> errors;
 
   bool get hasErrors => errors.isNotEmpty;
@@ -363,10 +368,15 @@ class SyncService {
     final sincePull = full ? 0 : await _readMeta(db, 'last_pull');
     final sincePush = full ? 0 : await _readMeta(db, 'last_push');
 
-    final pulled = await _pull(db, sincePull, errors);
+    final pull = await _pull(db, sincePull, errors);
     final pushed = await _push(db, sincePush, errors);
 
-    return SyncResult(pulled: pulled, pushed: pushed, errors: errors);
+    return SyncResult(
+      pulled: pull.processed,
+      pushed: pushed,
+      conflicts: pull.conflicts,
+      errors: errors,
+    );
   }
 
   /// Тихая автосинхронизация: выполняется после запуска приложения и при
@@ -398,11 +408,16 @@ class SyncService {
     await _runAuth(() => supabaseClient.ensureFreshToken());
   }
 
-  static Future<int> _pull(Database db, int since, List<String> errors) async {
+  static Future<({int processed, int conflicts})> _pull(
+    Database db,
+    int since,
+    List<String> errors,
+  ) async {
     // Комната из настроек могла исчезнуть (слияние комнат) — чиним заранее.
     await _ensureRoomSelected(db);
 
     var processed = 0;
+    var conflicts = 0;
 
     try {
       await _refreshIfNeeded();
@@ -421,7 +436,8 @@ class SyncService {
       );
       for (final row in rows) {
         try {
-          await repo.applyRemote(row);
+          final outcome = await repo.applyRemote(row);
+          if (outcome == ApplyOutcome.keptLocal) conflicts++;
         } catch (e) {
           errors.add('Получение: $e');
         }
@@ -436,7 +452,7 @@ class SyncService {
       errors.add(e is SyncException ? e.message : _networkErrorText(e));
     }
 
-    return processed;
+    return (processed: processed, conflicts: conflicts);
   }
 
   /// На новом устройстве комната ещё не выбрана. После синхронизации
