@@ -13,7 +13,7 @@ Future<String> _createOldDatabase(String path) async {
   final old = await databaseFactoryFfi.openDatabase(
     path,
     options: OpenDatabaseOptions(
-      version: 5,
+      version: 4,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE tasks (
@@ -180,7 +180,7 @@ void main() {
   });
 
   group('миграции', () {
-    test('старая база v5 доводится до v20 и данные сохраняются', () async {
+    test('старая база v4 доводится до v20 и данные сохраняются', () async {
       final dir = await Directory.systemTemp.createTemp('family_db_test');
       final path = '${dir.path}/family_lists.db';
       await _createOldDatabase(path);
