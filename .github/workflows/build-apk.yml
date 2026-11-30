@@ -3,6 +3,8 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+    # Тег вида v1.2.3 → дополнительно создаётся GitHub Release с APK
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 jobs:
@@ -316,10 +318,16 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          # На теге BUILD_TAG = имя тега, иначе дата-время сборки.
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            BUILD_TAG="${GITHUB_REF_NAME}"
+          else
+            BUILD_TAG="$(date -u +%Y%m%d-%H%M)"
+          fi
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
-            --dart-define=BUILD_TAG="$(date -u +%Y%m%d-%H%M)"
+            --dart-define=BUILD_TAG="$BUILD_TAG"
 
       # Печатаем отпечаток сертификата: если он меняется между сборками,
       # Android откажется устанавливать APK поверх предыдущего.
@@ -402,4 +410,40 @@ jobs:
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -qm "coverage badge"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" badges
+
+  # Релиз создаётся только по тегу (v1.0.0, v1.2.3 …) и только если
+  # сборка с тестами и анализом прошла успешно — плохой код не публикуется.
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: family-lists-apk
+          path: apk
+
+      - name: Rename APK
+        run: |
+          mv apk/app-release.apk "apk/family-lists-${GITHUB_REF_NAME}.apk"
+          ls -lh apk
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: apk/family-lists-*.apk
+          body: |
+            **APK для Android**
+
+            Подписан постоянным ключом — устанавливается поверх предыдущей
+            версии, удалять приложение не нужно.
+
+            Внутри: `BUILD_TAG = ${{ github.ref_name }}` (виден в
+            Настройки → Диагностика → «Сборка»).
+
 
