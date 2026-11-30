@@ -22,6 +22,8 @@ dependencies:
   fl_chart: ^0.68.0
   confetti: ^0.7.0
   shared_preferences: ^2.2.2
+  # Управление состоянием: контроллеры на ChangeNotifier, экраны — Consumer.
+  provider: ^6.1.2
   # Синхронизация: чистый HTTP, без нативных плагинов.
   # supabase_flutter здесь НЕ используется — он тянет app_links,
   # который ломает сборку на Flutter 3.24 / AGP 8.3.
