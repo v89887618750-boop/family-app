@@ -172,14 +172,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     int bdayId = await db.insert('birthdays', {
       'name': fullName,
       'date': formattedDate,
-      'category': 'Я',
+      'category': 'Семья',
       'remind_days': 1,
       'photo_path': _photoPath,
     });
 
     await db.insert('family_members', {
       'name': fullName,
-      'relation': 'Я',
+      // Родство здесь не «Я»: это поле синхронизируется, и тогда у каждого
+      // члена семьи в древе было бы «Я». Кто вы — запоминается на устройстве
+      // (AppSettings.myMemberSyncId) после выбора в списке.
+      'relation': '',
       'photo_path': _photoPath,
       'birthday_id': bdayId,
     });

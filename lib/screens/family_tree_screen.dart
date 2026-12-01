@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
 import 'gifts_screen.dart';
 
@@ -34,6 +35,7 @@ class _TreePerson {
     required this.photoPath,
     required this.birthDate,
     this.deathDate,
+    this.syncId,
   });
 
   final int id;
@@ -41,6 +43,9 @@ class _TreePerson {
   final String relation;
   final String? photoPath;
   final String? birthDate;
+
+  /// Идентификатор для сверки с «кто я на этом устройстве».
+  final String? syncId;
 
   /// Дата смерти: если заполнена — человек в древе помечается как ушедший.
   final String? deathDate;
@@ -97,6 +102,9 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   /// открывалось в масштабе 1:1, и на телефоне был виден только угол.
   bool _fitted = false;
 
+  /// Кто из семьи — владелец этого телефона. Локальная метка, не синхронизируется.
+  String? _mySyncId;
+
   @override
   void initState() {
     super.initState();
@@ -149,9 +157,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       ORDER BY fm.id ASC
     ''');
     final relationRows = await db.query('relations');
+    final myId = await AppSettings.myMemberSyncId();
 
     if (!mounted) return;
     setState(() {
+      _mySyncId = myId;
       _layout = _buildLayout(memberRows, relationRows);
       _loading = false;
     });
@@ -175,6 +185,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         photoPath: row['photo_path'] as String?,
         birthDate: row['bday_date'] as String?,
         deathDate: row['death_date'] as String?,
+        syncId: row['sync_id'] as String?,
       );
       persons.add(person);
       byId[id] = person;
@@ -851,6 +862,9 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final hasPhoto =
         person.photoPath != null && File(person.photoPath!).existsSync();
 
+    final myId = _mySyncId;
+    final isMe = myId != null && myId.isNotEmpty && person.syncId == myId;
+
     // Ушедшие люди показываются приглушённо, с крестом и без возраста.
     final deceased = person.isDeceased;
     final birthYear = parseFlexibleDate(person.birthDate)?.year;
@@ -902,12 +916,24 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                   color: deceased ? Colors.grey.shade700 : null,
                 ),
               ),
-              Text(
-                person.relation,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: Colors.grey),
-              ),
+              if (isMe)
+                const Text(
+                  'это вы',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Colors.teal,
+                    fontWeight: FontWeight.bold,
+                  ),
+                )
+              else if (person.relation.isNotEmpty)
+                Text(
+                  person.relation,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10, color: Colors.grey),
+                ),
               if (deceased)
                 Text(
                   birthYear != null && deathYear != null

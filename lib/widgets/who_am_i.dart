@@ -51,7 +51,7 @@ Future<bool> askWhoAmI(BuildContext context) async {
                   ),
                 ),
                 title: Text(name),
-                subtitle: Text(relation),
+                subtitle: relation.isEmpty ? null : Text(relation),
                 trailing: isCurrent
                     ? const Icon(Icons.check_circle, color: Colors.teal)
                     : null,

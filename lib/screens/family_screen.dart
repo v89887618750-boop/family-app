@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
 import 'family_tree_screen.dart';
 import 'gifts_screen.dart';
@@ -26,8 +27,12 @@ class FamilyScreen extends StatefulWidget {
 class _FamilyScreenState extends State<FamilyScreen> {
   List<Map<String, dynamic>> _members = [];
 
+  /// Кем является владелец телефона — хранится только на устройстве и
+  /// не синхронизируется. Раньше это писали в поле relation как «Я»,
+  /// и после синхронизации «Я» появлялось у каждого члена семьи.
+  String? _myMemberSyncId;
+
   static const List<String> _relations = [
-    'Я',
     // Супруги
     'Муж',
     'Жена',
@@ -122,8 +127,12 @@ class _FamilyScreenState extends State<FamilyScreen> {
       LEFT JOIN birthdays b ON fm.birthday_id = b.id
       ORDER BY fm.id ASC
     ''');
+    final myId = await AppSettings.myMemberSyncId();
     if (!mounted) return;
-    setState(() => _members = maps);
+    setState(() {
+      _members = maps;
+      _myMemberSyncId = myId;
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -478,12 +487,11 @@ class _FamilyScreenState extends State<FamilyScreen> {
     final maidenNameController =
         TextEditingController(text: nameParts['maiden'] ?? '');
 
+    // Пустое родство — нормальное состояние: кем является владелец телефона,
+    // теперь хранится на устройстве, а не в этом поле.
     String relation = member != null
         ? _asString(member['relation'])
         : 'Сын';
-    if (!_relations.contains(relation)) {
-      relation = 'Сын';
-    }
 
     String? photoPath = member == null ? null : member['photo_path'] as String?;
 
@@ -617,7 +625,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       border: border,
                     ),
                     items: relationItems
-                        .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                        .map((r) => DropdownMenuItem(
+                              value: r,
+                              child: Text(r.isEmpty ? 'Не указано' : r),
+                            ))
                         .toList(),
                     onChanged: (value) {
                       if (value != null) {
@@ -1377,6 +1388,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
     final photoPath = member['photo_path'] as String?;
     final name = _asString(member['name']);
     final relation = _asString(member['relation']);
+    final myId = _myMemberSyncId;
+    final isMe = myId != null && myId.isNotEmpty && member['sync_id'] == myId;
     final bdayDate = member['bday_date'] as String?;
     final age = _ageText(bdayDate);
     final birthDate = _parseDate(bdayDate);
@@ -1434,10 +1447,20 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     color: deathDate != null ? Colors.grey : null,
                   ),
                 ),
-                Text(
-                  relation,
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
-                ),
+                if (isMe)
+                  const Text(
+                    'Это вы',
+                    style: TextStyle(
+                      color: Colors.teal,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
+                else if (relation.isNotEmpty)
+                  Text(
+                    relation,
+                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  ),
                 if (deathDate != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),

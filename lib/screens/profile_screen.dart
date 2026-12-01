@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
+import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
 
 /// Редактирование собственного профиля (владельца списка).
@@ -128,11 +129,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
 
       final db = await DatabaseHelper.instance.database;
-      final rows = await db.query(
-        'family_members',
-        where: "relation = 'Я'",
-        limit: 1,
-      );
+
+      // «Кто я» ищем по локальной метке, а не по полю relation: relation
+      // синхронизируется, и «Я» там оказывалось у каждого члена семьи.
+      final myId = await AppSettings.myMemberSyncId();
+      var rows = <Map<String, dynamic>>[];
+      if (myId != null && myId.isNotEmpty) {
+        final found = await db.query(
+          'family_members',
+          where: 'sync_id = ?',
+          whereArgs: <Object?>[myId],
+          limit: 1,
+        );
+        rows = found.map(Map<String, dynamic>.from).toList();
+      }
 
       if (rows.isEmpty) {
         int? birthdayId;
@@ -140,17 +150,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
           birthdayId = await db.insert('birthdays', {
             'name': fullName,
             'date': dateStr,
-            'category': 'Я',
+            'category': 'Семья',
             'remind_days': 1,
             'photo_path': _photoPath,
           });
         }
-        await db.insert('family_members', {
+        final createdId = await db.insert('family_members', {
           'name': fullName,
-          'relation': 'Я',
+          'relation': '',
           'photo_path': _photoPath,
           'birthday_id': birthdayId,
         });
+
+        // Раз профиль создан из «Моего профиля», он и есть владелец телефона.
+        final created = await db.query(
+          'family_members',
+          where: 'id = ?',
+          whereArgs: <Object?>[createdId],
+          limit: 1,
+        );
+        if (created.isNotEmpty) {
+          await AppSettings.setMyMember(
+            created.first['sync_id'] as String?,
+            fullName,
+          );
+        }
       } else {
         final row = rows.first;
         final memberId = row['id'] as int?;
@@ -168,7 +192,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             birthdayId = await db.insert('birthdays', {
               'name': fullName,
               'date': dateStr,
-              'category': 'Я',
+              'category': 'Семья',
               'remind_days': 1,
               'photo_path': _photoPath,
             });

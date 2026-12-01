@@ -98,6 +98,32 @@ class DatabaseHelper {
 
   Future<void> _onOpen(Database db) async {
     await _repairEncoding(db);
+    await _fixSelfRelation(db);
+  }
+
+  /// Убирает старое «Я» из синхронизируемого поля relation.
+  ///
+  /// Раньше кем является владелец телефона, записывали прямо в родство.
+  /// Поле уезжало в облако, и после синхронизации «Я» оказывалось у каждого
+  /// члена семьи: на телефоне жены её запись была «Я» и для мужа.
+  /// Теперь «кто я» живёт только в настройках устройства, а relation —
+  /// это настоящее родство. Пустое значение безопасно: карточка просто
+  /// не показывает подпись, а «Это вы» считается по локальной метке.
+  Future<void> _fixSelfRelation(Database db) async {
+    try {
+      await db.execute(
+        "UPDATE family_members SET relation = '' WHERE relation = 'Я'",
+      );
+    } catch (_) {
+      // Старая база без таблицы — пропускаем.
+    }
+    try {
+      await db.execute(
+        "UPDATE birthdays SET category = 'Семья' WHERE category = 'Я'",
+      );
+    } catch (_) {
+      // То же самое.
+    }
   }
 
   /// Починка текста, испорченного двойной кодировкой

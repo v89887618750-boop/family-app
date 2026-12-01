@@ -1,5 +1,6 @@
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
+import 'app_settings.dart';
 import 'person_utils.dart';
 
 /// Группа одинаковых людей в древе: одно имя и одна дата рождения.
@@ -80,10 +81,20 @@ Future<int> mergeDuplicateGroup(DuplicateGroup group) async {
   final db = await DatabaseHelper.instance.database;
   final keep = group.members.first;
   final keepId = keep['id'] as int;
+  final myId = await AppSettings.myMemberSyncId();
   var removed = 0;
 
   for (final duplicate in group.members.skip(1)) {
     final duplicateId = duplicate['id'] as int;
+
+    // Если «это я на этом устройстве» указывало на удаляемый дубль —
+    // переносим метку на оставшуюся запись, иначе подпись «Это вы» пропадёт.
+    if (myId != null && myId.isNotEmpty && duplicate['sync_id'] == myId) {
+      await AppSettings.setMyMember(
+        keep['sync_id'] as String?,
+        (keep['name'] as String?) ?? '',
+      );
+    }
 
     // Переносим связи древа на оставшуюся запись.
     try {
