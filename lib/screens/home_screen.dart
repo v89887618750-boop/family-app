@@ -153,10 +153,32 @@ class _HomeScreenState extends State<HomeScreen> {
     await AppSettings.setRegisteredMemberSyncId(null);
   }
 
+  /// Настройки больше не вкладка: открываем их поверх текущего экрана,
+  /// чтобы в нижнем баре осталось шесть пунктов и подписи не рвались.
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => SettingsScreen(
+          onThemeChanged: widget.onThemeChanged,
+          onFontSizeChanged: widget.onFontSizeChanged,
+          onThemeScheduleChanged: widget.onThemeScheduleChanged,
+        ),
+      ),
+    );
+  }
+
   /// Какой экран открывать при запуске — настраивается в «Настройках».
   Future<void> _loadStartScreen() async {
     final startIndex = await AppSettings.startScreen();
     if (!mounted) return;
+    if (startIndex == 5) {
+      // «Настройки» раньше были вкладкой №5: сохранённая настройка
+      // должна открывать их и сейчас, но уже поверх «Главной».
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openSettings();
+      });
+      return;
+    }
     if (startIndex >= 0 && startIndex < 7 && startIndex != _currentIndex) {
       setState(() => _currentIndex = startIndex);
     }
@@ -165,31 +187,38 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final screens = [
-      DashboardScreen(onNavigateToTab: (index) {
-        setState(() {
-          _currentIndex = index;
-        });
-      }), // 0: Дашборд
+      DashboardScreen(
+        onNavigateToTab: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+        },
+        onOpenSettings: _openSettings,
+      ), // 0: Дашборд
       const TasksScreen(),      // 1: Дела
       const PurchasesScreen(),  // 2: Покупки
       const FamilyScreen(),     // 3: Семья
       const NotesScreen(),      // 4: Заметки
-      SettingsScreen(
-        onThemeChanged: widget.onThemeChanged,
-        onFontSizeChanged: widget.onFontSizeChanged,
-        onThemeScheduleChanged: widget.onThemeScheduleChanged,
-      ), // 5: Настройки
+      const SizedBox.shrink(),  // 5: Настройки — не вкладка, см. _openSettings
       const ChatScreen(),       // 6: Чат
     ];
+
+    // Семь подписей в нижнем баре не помещались на 360 dp: «Настройки»
+    // рвались на две строки и наезжали на соседний пункт. В баре теперь
+    // шесть пунктов, «Настройки» открываются шестерёнкой в шапке «Главной».
+    // Нумерация экранов сохранена, чтобы не сломать сохранённый стартовый
+    // экран и переходы с дашборда (например, «Заметка» → вкладка 4).
+    const barToScreen = <int>[0, 1, 2, 3, 4, 6];
+    final barIndex = barToScreen.indexOf(_currentIndex);
 
     return Scaffold(
       body: screens[_currentIndex],
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
+        selectedIndex: barIndex < 0 ? 0 : barIndex,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         onDestinationSelected: (index) {
           setState(() {
-            _currentIndex = index;
+            _currentIndex = barToScreen[index];
           });
         },
         destinations: const [
@@ -198,7 +227,6 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.shopping_cart), label: 'Покупки'),
           NavigationDestination(icon: Icon(Icons.family_restroom), label: 'Семья'),
           NavigationDestination(icon: Icon(Icons.note), label: 'Заметки'),
-          NavigationDestination(icon: Icon(Icons.settings), label: 'Настройки'),
           NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Чат'),
         ],
       ),

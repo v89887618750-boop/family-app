@@ -16,7 +16,15 @@ import 'calendar_screen.dart';
 class DashboardScreen extends StatefulWidget {
   final Function(int) onNavigateToTab;
 
-  const DashboardScreen({super.key, required this.onNavigateToTab});
+  /// Открыть «Настройки». Необязателен: тесты собирают виджет без него,
+  /// тогда шестерёнка просто не показывается.
+  final VoidCallback? onOpenSettings;
+
+  const DashboardScreen({
+    super.key,
+    required this.onNavigateToTab,
+    this.onOpenSettings,
+  });
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -263,6 +271,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       );
                     },
                   ),
+                  // Настройки переехали сюда из нижнего бара: семь подписей
+                  // там не помещались на узких экранах.
+                  if (widget.onOpenSettings != null)
+                    IconButton(
+                      tooltip: 'Настройки',
+                      icon: const Icon(
+                        Icons.settings,
+                        color: Colors.teal,
+                        size: 30,
+                      ),
+                      onPressed: widget.onOpenSettings,
+                    ),
                 ],
               ),
               const SizedBox(height: 24),
