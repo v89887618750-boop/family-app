@@ -100,20 +100,17 @@ class DatabaseHelper {
     await _repairEncoding(db);
   }
 
-  /// Одноразовая починка текста, испорченного двойной кодировкой
+  /// Починка текста, испорченного двойной кодировкой
   /// (см. [EncodingFix]): «РЎРµРјСЊСЏ» → «Семья».
+  ///
+  /// Запускается при каждом открытии базы, а не один раз по флагу: иначе
+  /// после восстановления резервной копии испорченные строки вернулись бы
+  /// и больше не чинились. Проверка дешёвая — две колонки в маленьких
+  /// таблицах, и повторный проход ничего не меняет.
   ///
   /// Триггеры поднимают updated_at у изменённых строк, поэтому исправления
   /// уезжают в облако и затирают мусор на остальных устройствах.
   Future<void> _repairEncoding(Database db) async {
-    final done = await db.query(
-      'sync_meta',
-      where: 'key = ?',
-      whereArgs: <Object?>['encoding_fixed_v1'],
-      limit: 1,
-    );
-    if (done.isNotEmpty) return;
-
     const targets = <String, String>{
       'rooms': 'name',
       'categories': 'name',
@@ -132,12 +129,6 @@ class DatabaseHelper {
         // Колонки может не быть в старой базе — пропускаем этот шаг.
       }
     }
-
-    await db.insert(
-      'sync_meta',
-      <String, dynamic>{'key': 'encoding_fixed_v1', 'value': '1'},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
   }
 
   Future<void> _repairColumn(Database db, String table, String column) async {
