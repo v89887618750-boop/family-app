@@ -331,13 +331,30 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           subtitle: const Text('Государственный праздник'),
                         ),
                       // Дни рождения
-                      ...selectedBdays.map((b) => ListTile(
-                        leading: const Icon(Icons.cake, color: Colors.pink),
-                        title: Text('День рождения: ${b['name']}'),
-                        subtitle: const Text('🎂 Не забудьте поздравить!'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openBirthday(b),
-                      )),
+                      ...selectedBdays.map((b) {
+                        final deceased =
+                            ((b['death_date'] as String?) ?? '').trim().isNotEmpty;
+                        return ListTile(
+                          leading: Icon(
+                            deceased ? Icons.local_florist : Icons.cake,
+                            color: deceased ? Colors.grey : Colors.pink,
+                          ),
+                          title: Text(
+                            deceased
+                                ? 'День памяти: ${b['name']}'
+                                : 'День рождения: ${b['name']}',
+                          ),
+                          subtitle: Text(
+                            deceased
+                                ? 'Светлая память'
+                                : '🎂 Не забудьте поздравить!',
+                          ),
+                          trailing: deceased
+                              ? null
+                              : const Icon(Icons.chevron_right),
+                          onTap: deceased ? null : () => _openBirthday(b),
+                        );
+                      }),
                       // Задачи
                       ...selectedTasks.map((t) => ListTile(
                         leading: const Icon(Icons.task, color: Colors.teal),

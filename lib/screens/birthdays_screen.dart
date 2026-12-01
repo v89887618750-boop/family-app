@@ -205,8 +205,13 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
         itemCount: _birthdays.length,
         itemBuilder: (context, index) {
           final bday = _birthdays[index];
-          final status = _getBirthdayStatus(bday.date);
-          final isSoon = status.contains('Сегодня') || (status.contains('Через') && int.tryParse(status.split(' ')[1])! <= 7);
+          final deceased = bday.isMemorial;
+          final status =
+              deceased ? 'День памяти' : _getBirthdayStatus(bday.date);
+          final isSoon = !deceased &&
+              (status.contains('Сегодня') ||
+                  (status.contains('Через') &&
+                      (int.tryParse(status.split(' ')[1]) ?? 99) <= 7));
 
           return Card(
             margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -214,13 +219,24 @@ class _BirthdaysScreenState extends State<BirthdaysScreen> {
               onTap: () => _showAddEditDialog(item: bday),
               leading: bday.photoPath != null && File(bday.photoPath!).existsSync()
                   ? CircleAvatar(backgroundImage: FileImage(File(bday.photoPath!))) 
-                  : Icon(Icons.cake, color: isSoon ? Colors.pink : Colors.grey), 
-              title: Text(bday.name),
+                  : Icon(
+                      deceased ? Icons.local_florist : Icons.cake,
+                      color: isSoon ? Colors.pink : Colors.grey,
+                    ), 
+              title: Text(deceased ? '† ${bday.name}' : bday.name),
               subtitle: Text('${bday.date} • ${bday.category}'),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(status, style: TextStyle(fontWeight: FontWeight.bold, color: isSoon ? Colors.pink : Colors.teal)),
+                  Text(
+                    status,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: deceased
+                          ? Colors.grey
+                          : (isSoon ? Colors.pink : Colors.teal),
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.card_giftcard, color: Colors.teal),

@@ -99,6 +99,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final items = <_BirthdayItem>[];
 
     for (final map in maps) {
+      // Ушедших родственников не поздравляют: их дни рождения не попадают
+      // в «ближайшие праздники».
+      final deathDate = (map['death_date'] as String?) ?? '';
+      if (deathDate.trim().isNotEmpty) continue;
+
       final parsed = _parseDate(map['date'] as String?);
       if (parsed == null) continue;
 
