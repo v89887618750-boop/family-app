@@ -322,19 +322,26 @@ void main() {
       expect(url, 'https://demo.supabase.co/storage/v1/object/public/chat/chat/1.png');
     });
 
-    test('uploadObject возвращает null при отказе сервера', () async {
+    test('uploadObject бросает SupabaseException при отказе сервера', () async {
       final client = _client(
         MockClient((request) async => http.Response('nope', 403)),
       );
 
-      final url = await client.uploadObject(
-        bucket: 'chat',
-        objectPath: 'chat/2.png',
-        bytes: <int>[1],
-        contentType: 'image/png',
+      // Раньше здесь ожидался молчаливый null, из-за чего вызывающий код
+      // не мог отличить «нет бакета» от «нет прав» и «протух токен».
+      await expectLater(
+        client.uploadObject(
+          bucket: 'chat',
+          objectPath: 'chat/2.png',
+          bytes: <int>[1],
+          contentType: 'image/png',
+        ),
+        throwsA(
+          isA<SupabaseException>()
+              .having((e) => e.kind, 'kind', SupabaseErrorKind.forbidden)
+              .having((e) => e.statusCode, 'statusCode', 403),
+        ),
       );
-
-      expect(url, isNull);
     });
 
     test('changePassword без входа бросает unauthorized', () async {
