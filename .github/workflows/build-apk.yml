@@ -79,10 +79,19 @@ jobs:
               else:
                   text = text.replace('buildTypes {', block + 'buildTypes {', 1)
 
-          text = text.replace(
-              'signingConfig signingConfigs.debug',
-              'signingConfig signingConfigs.release',
-          )
+          # Шаблон Flutter 3.24 пишет `signingConfig = signingConfigs.debug`
+          # — со знаком равенства. Если заменить только вариант без «=»,
+          # release молча остаётся на debug-ключе раннера, а тот создаётся
+          # заново на каждой сборке: каждый новый APK «конфликтует с другим
+          # пакетом» и требует удаления приложения.
+          for old in ('signingConfig = signingConfigs.debug',
+                      'signingConfig signingConfigs.debug'):
+              text = text.replace(old, 'signingConfig = signingConfigs.release')
+
+          if 'signingConfigs.release' not in text:
+              print('::error::Не удалось переключить подпись на release-ключ')
+              raise SystemExit(1)
+
           path.write_text(text)
           print('Подпись настроена через секреты, alias =', os.environ['KEY_ALIAS'])
           PY
@@ -328,13 +337,24 @@ jobs:
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
             --dart-define=BUILD_TAG="$BUILD_TAG"
 
-      # Печатаем отпечаток сертификата: если он меняется между сборками,
-      # Android откажется устанавливать APK поверх предыдущего.
-      - name: Print APK signing certificate
+      # Печатаем отпечаток сертификата И падаем, если APK подписан debug-ключом:
+      # такой файл выглядит нормальным, но не устанавливается поверх
+      # предыдущей версии — ошибка вылезает только на телефоне.
+      - name: Verify APK signing certificate
         run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
           echo "----- сертификат подписи APK -----"
-          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk \
-            | grep -E "Owner|SHA256|Valid" || true
+          keytool -printcert -jarfile "$APK" | grep -E "Owner|SHA256|Valid" || true
+          OWNER=$(keytool -printcert -jarfile "$APK" | grep -E "^Owner:" || true)
+          echo "$OWNER"
+          if [ -z "$OWNER" ]; then
+            echo "::error::Не удалось прочитать сертификат APK."
+            exit 1
+          fi
+          if echo "$OWNER" | grep -qi "Android Debug"; then
+            echo "::error::APK подписан debug-ключом раннера: обновление поверх предыдущей версии не установится."
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
