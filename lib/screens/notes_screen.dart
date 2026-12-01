@@ -7,6 +7,7 @@ import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
+import 'recipes_screen.dart';
 
 /// Семейный блокнот: цветные заметки с поиском, категорией и фото.
 class NotesScreen extends StatefulWidget {
@@ -443,6 +444,20 @@ class _NotesScreenState extends State<NotesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Семейный блокнот'),
+        actions: [
+          IconButton(
+            tooltip: 'Кухня: рецепты',
+            icon: const Icon(Icons.restaurant_menu),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const RecipesScreen()),
+              );
+              // Из «Кухни» рецепт мог уехать в блокнот — перечитываем список.
+              await _loadNotes();
+            },
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(118),
           child: Column(
