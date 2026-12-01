@@ -42,6 +42,19 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadStartScreen();
     _maybeAskIdentity();
     _checkRoomLock();
+    _cleanupRegisteredDuplicate();
+  }
+
+  /// Профиль, созданный при регистрации, мог остаться дублем — например, себя
+  /// выбрали уже после онбординга. Убираем с подтверждением, но только когда
+  /// выбор «кто я» сделан: иначе этим занимается _maybeAskIdentity.
+  Future<void> _cleanupRegisteredDuplicate() async {
+    // Даём отработать блокировке квартиры, чтобы окна не наезжали друг на друга.
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    if (await AppSettings.myMemberSyncId() == null) return;
+    if (!mounted) return;
+    await _offerDeleteRegisteredDuplicate();
   }
 
   /// Если у квартиры стоит домофон — просим код при входе.
