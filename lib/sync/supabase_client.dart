@@ -430,8 +430,9 @@ class SupabaseClient {
     );
 
     if (response.statusCode != 200 && response.statusCode != 201) {
-      logger?.call('Загрузка файла не удалась: HTTP ${response.statusCode}');
-      return null;
+      // Раньше здесь был молчаливый null, из-за чего экран чата показывал
+      // «нужен bucket» при любой причине, включая 401 и 403.
+      throw _errorFrom(response, action: 'Загрузка файла в облако');
     }
     return '$baseUrl/storage/v1/object/public/$bucket/$objectPath';
   }

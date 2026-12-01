@@ -306,8 +306,9 @@ class SyncService {
   /// Загружает файл (фото, гифку) в публичный bucket «chat» Supabase
   /// Storage и возвращает ссылку вида .../object/public/chat/xxx.jpg.
   ///
-  /// Возвращает null, если не настроено облако или bucket ещё не создан —
-  /// тогда сообщение останется с локальной копией картинки.
+  /// Возвращает null, только если облако не настроено или пользователь
+  /// не вошёл. Любая ошибка Storage (401, 403, 404, 413) выбрасывается
+  /// как SupabaseException с текстом от сервера.
   static Future<String?> uploadChatFile(
     File file, {
     String? contentType,
@@ -318,19 +319,15 @@ class SyncService {
     final name = 'chat/${DateTime.now().millisecondsSinceEpoch}-'
         '${file.path.hashCode.abs()}$extension';
 
-    try {
-      final bytes = await file.readAsBytes();
-      return await supabaseClient.uploadObject(
-        bucket: 'chat',
-        objectPath: name,
-        bytes: bytes,
-        contentType: contentType ?? _contentTypeFor(extension),
-      );
-    } on SupabaseException {
-      return null;
-    } catch (_) {
-      return null;
-    }
+    // Ошибку не глотаем: вызывающий код должен знать настоящую причину
+    // (401, 403, 413), а не догадываться по молчаливому null.
+    final bytes = await file.readAsBytes();
+    return supabaseClient.uploadObject(
+      bucket: 'chat',
+      objectPath: name,
+      bytes: bytes,
+      contentType: contentType ?? _contentTypeFor(extension),
+    );
   }
 
   static String _contentTypeFor(String extension) {

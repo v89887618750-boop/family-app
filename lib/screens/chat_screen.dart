@@ -192,7 +192,15 @@ class _ChatScreenState extends State<ChatScreen> {
       final saved = await File(picked.path).copy(savedPath);
 
       // 2. Пробуем загрузить в облако, чтобы фото увидели все.
-      final url = await SyncService.uploadChatFile(saved);
+      //    Ошибку показываем отдельно от записи в базу: сообщение должно
+      //    сохраниться локально, даже если облако недоступно.
+      String? url;
+      String? uploadError;
+      try {
+        url = await SyncService.uploadChatFile(saved);
+      } catch (e) {
+        uploadError = e.toString();
+      }
 
       // 3. Пишем сообщение в базу.
       final db = await DatabaseHelper.instance.database;
@@ -216,8 +224,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
       if (url == null) {
         _snack(
-          'Фото сохранилось на телефоне, но в облако не загрузилось — '
-          'проверьте синхронизацию (нужен bucket «chat»).',
+          uploadError != null
+              ? 'Фото сохранено на телефоне. В облако не ушло: $uploadError'
+              : 'Фото сохранено на телефоне, но облако не настроено '
+                  'или вы не вошли в аккаунт.',
         );
       }
     } catch (e) {
