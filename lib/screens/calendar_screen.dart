@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../db/database_helper.dart';
 import '../models/task.dart';
+import '../services/holiday_service.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
@@ -20,11 +21,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
   List<Map<String, dynamic>> _tasks = [];
   List<Map<String, dynamic>> _birthdays = [];
 
+  /// Праздники: «2026-01-01» → «Новый год». Подтягиваются из Nager.Date
+  /// и кэшируются на год.
+  Map<String, String> _holidays = <String, String>{};
+  final Set<int> _holidayYears = <int>{};
+
   @override
   void initState() {
     super.initState();
     AppEvents.dataVersion.addListener(_onDataChanged);
     _loadData();
+    _ensureHolidays(_currentMonth.year);
   }
 
   @override
@@ -52,6 +59,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() {
       _tasks = tasks;
       _birthdays = bdays;
+    });
+  }
+
+  /// Подтягивает праздники года один раз за сессию. Без сети просто пусто,
+  /// календарь продолжает работать.
+  Future<void> _ensureHolidays(int year) async {
+    if (_holidayYears.contains(year)) return;
+    final data = await HolidayService.forYear(year);
+    if (!mounted) return;
+    setState(() {
+      _holidayYears.add(year);
+      _holidays = <String, String>{..._holidays, ...data};
     });
   }
 
@@ -176,6 +195,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     
     final selectedTasks = _tasks.where((t) => t['due_date'] == selectedDateStr).toList();
     final selectedBdays = _birthdays.where((b) => b['date'].toString().startsWith(selectedBdayStr)).toList();
+    final selectedHoliday = _holidays[selectedDateStr];
 
     return Scaffold(
       appBar: AppBar(title: const Text('Семейный календарь')),
@@ -189,7 +209,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.chevron_left),
-                  onPressed: () => setState(() => _currentMonth = DateTime(_currentMonth.year, _currentMonth.month - 1, 1)),
+                  onPressed: () {
+                    setState(() => _currentMonth = DateTime(_currentMonth.year, _currentMonth.month - 1, 1));
+                    _ensureHolidays(_currentMonth.year);
+                  },
                 ),
                 Text(
                   '${_currentMonth.month.toString().padLeft(2, '0')}.${_currentMonth.year}',
@@ -197,7 +220,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.chevron_right),
-                  onPressed: () => setState(() => _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + 1, 1)),
+                  onPressed: () {
+                    setState(() => _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + 1, 1));
+                    _ensureHolidays(_currentMonth.year);
+                  },
                 ),
               ],
             ),
@@ -233,6 +259,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 final isToday = DateTime.now().day == day && DateTime.now().month == _currentMonth.month && DateTime.now().year == _currentMonth.year;
                 final isSelected = _selectedDay.day == day && _selectedDay.month == _currentMonth.month && _selectedDay.year == _currentMonth.year;
                 final hasEvents = _hasEvents(day);
+                final dateKey = '${_currentMonth.year}-'
+                    '${_currentMonth.month.toString().padLeft(2, '0')}-'
+                    '${day.toString().padLeft(2, '0')}';
+                final holiday = _holidays[dateKey];
 
                 return GestureDetector(
                   onTap: () {
@@ -253,20 +283,26 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           '$day',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: isSelected || isToday ? FontWeight.bold : FontWeight.normal,
+                            fontWeight: isSelected || isToday || holiday != null
+                                ? FontWeight.bold
+                                : FontWeight.normal,
                             // В тёмной теме на светло-бирюзовом фоне белый текст
                             // не читается, поэтому цвет задаётся явно.
                             color: isSelected
                                 ? Colors.white
-                                : (isToday ? Colors.black87 : null),
+                                : (holiday != null
+                                    ? Colors.red.shade700
+                                    : (isToday ? Colors.black87 : null)),
                           ),
                         ),
-                        if (hasEvents)
+                        if (hasEvents || holiday != null)
                           Container(
                             margin: const EdgeInsets.only(top: 2),
                             width: 6, height: 6,
                             decoration: BoxDecoration(
-                              color: isSelected ? Colors.white : Colors.teal,
+                              color: isSelected
+                                  ? Colors.white
+                                  : (holiday != null ? Colors.red : Colors.teal),
                               shape: BoxShape.circle,
                             ),
                           )
@@ -283,10 +319,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
           // Список событий на выбранный день
           Expanded(
             flex: 1,
-            child: (selectedTasks.isEmpty && selectedBdays.isEmpty)
+            child: (selectedTasks.isEmpty && selectedBdays.isEmpty && selectedHoliday == null)
                 ? const Center(child: Text('На этот день событий нет'))
                 : ListView(
                     children: [
+                      // Государственный праздник
+                      if (selectedHoliday != null)
+                        ListTile(
+                          leading: const Icon(Icons.celebration, color: Colors.red),
+                          title: Text(selectedHoliday),
+                          subtitle: const Text('Государственный праздник'),
+                        ),
                       // Дни рождения
                       ...selectedBdays.map((b) => ListTile(
                         leading: const Icon(Icons.cake, color: Colors.pink),
