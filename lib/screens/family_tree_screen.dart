@@ -63,7 +63,10 @@ class _TreeLink {
   final int toId;
   final String type;
 
-  bool get isSpouse => type == 'spouse';
+  bool get isSpouse => type == 'spouse' || type == 'ex_spouse';
+
+  /// Бывший супруг(а): рисуется пунктиром — брак был, но расторгнут.
+  bool get isFormerSpouse => type == 'ex_spouse';
 
   bool get isGodparent => type == 'godfather' || type == 'godmother';
 }
@@ -220,7 +223,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         // Крёстные на схеме стоят на поколение выше ребёнка,
         // как и родители — иначе линия ушла бы вбок через все ряды.
         parentsOf.putIfAbsent(bId, () => <int>[]).add(aId);
-      } else if (type == 'spouse') {
+      } else if (type == 'spouse' || type == 'ex_spouse') {
         spouseOf.putIfAbsent(aId, () => <int>[]).add(bId);
         spouseOf.putIfAbsent(bId, () => <int>[]).add(aId);
       }
@@ -1026,6 +1029,19 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                 SizedBox(
                   width: 14,
                   height: 2,
+                  child: ColoredBox(color: Color(0xFFF8BBD0)),
+                ),
+                SizedBox(width: 6),
+                Text('бывший(ая) супруг(а)', style: TextStyle(fontSize: 11)),
+              ],
+            ),
+            SizedBox(height: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 14,
+                  height: 2,
                   child: ColoredBox(color: Color(0xFF9575CD)),
                 ),
                 SizedBox(width: 6),
@@ -1159,6 +1175,12 @@ class _TreePainter extends CustomPainter {
       ..strokeWidth = 3
       ..style = PaintingStyle.stroke;
 
+    // Бывший брак — пунктиром тем же розовым: видно, что связь была.
+    final formerSpousePaint = Paint()
+      ..color = const Color(0xFFF06292)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+
     // Крёстные связи рисуются фиолетовым — чтобы отличать от родства по крови.
     final godPaint = Paint()
       ..color = const Color(0xFF9575CD)
@@ -1174,11 +1196,13 @@ class _TreePainter extends CustomPainter {
         final y = from.dy + nodeHeight / 2;
         final left = from.dx < to.dx ? from : to;
         final right = from.dx < to.dx ? to : from;
-        canvas.drawLine(
-          Offset(left.dx + nodeWidth, y),
-          Offset(right.dx, y),
-          spousePaint,
-        );
+        final start = Offset(left.dx + nodeWidth, y);
+        final end = Offset(right.dx, y);
+        if (link.isFormerSpouse) {
+          _drawDashedLine(canvas, start, end, formerSpousePaint);
+        } else {
+          canvas.drawLine(start, end, spousePaint);
+        }
       } else {
         final start = Offset(from.dx + nodeWidth / 2, from.dy + nodeHeight);
         final end = Offset(to.dx + nodeWidth / 2, to.dy);
@@ -1193,6 +1217,25 @@ class _TreePainter extends CustomPainter {
           link.isGodparent ? godPaint : parentPaint,
         );
       }
+    }
+  }
+
+  /// Пунктирная линия — для бывших супругов.
+  void _drawDashedLine(Canvas canvas, Offset from, Offset to, Paint paint) {
+    const dash = 6.0;
+    const gap = 4.0;
+    final total = (to - from).distance;
+    if (total == 0) return;
+    final direction = (to - from) / total;
+    var position = 0.0;
+    while (position < total) {
+      final end = (position + dash) > total ? total : position + dash;
+      canvas.drawLine(
+        from + direction * position,
+        from + direction * end,
+        paint,
+      );
+      position = end + gap;
     }
   }
 

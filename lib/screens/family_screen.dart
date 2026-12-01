@@ -514,6 +514,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     int selectedFatherId = existingRelations['father'] ?? 0;
     int selectedMotherId = existingRelations['mother'] ?? 0;
     int selectedSpouseId = existingRelations['spouse'] ?? 0;
+    int selectedExSpouseId = existingRelations['ex_spouse'] ?? 0;
     int selectedGodfatherId = existingRelations['godfather'] ?? 0;
     int selectedGodmotherId = existingRelations['godmother'] ?? 0;
 
@@ -529,6 +530,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
     }
     if (selectedSpouseId != 0 && !candidateIds.contains(selectedSpouseId)) {
       selectedSpouseId = 0;
+    }
+    if (selectedExSpouseId != 0 &&
+        !candidateIds.contains(selectedExSpouseId)) {
+      selectedExSpouseId = 0;
     }
     if (selectedGodfatherId != 0 &&
         !candidateIds.contains(selectedGodfatherId)) {
@@ -726,6 +731,35 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         setDialogState(() => selectedSpouseId = value ?? 0),
                   ),
                   const SizedBox(height: 8),
+                  // Бывший супруг(а): нужен, когда брак был не один —
+                  // например, у бабушки первый муж умер, а есть второй.
+                  DropdownButtonFormField<int>(
+                    value: selectedExSpouseId,
+                    decoration: const InputDecoration(
+                      labelText: 'Бывший супруг(а)',
+                      border: border,
+                    ),
+                    items: [
+                      const DropdownMenuItem<int>(
+                        value: 0,
+                        child: Text('— не указан —'),
+                      ),
+                      ...candidates.map(
+                        (candidate) => DropdownMenuItem<int>(
+                          value: candidate['id'] as int,
+                          child: Text(
+                            memberLabel(
+                              candidate['name'] as String?,
+                              candidate['relation'] as String? ?? '',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => selectedExSpouseId = value ?? 0),
+                  ),
+                  const SizedBox(height: 8),
                   DropdownButtonFormField<int>(
                     value: selectedGodfatherId,
                     decoration: const InputDecoration(
@@ -917,6 +951,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   final fatherId = selectedFatherId == 0 ? null : selectedFatherId;
                   final motherId = selectedMotherId == 0 ? null : selectedMotherId;
                   final spouseId = selectedSpouseId == 0 ? null : selectedSpouseId;
+                  final exSpouseId =
+                      selectedExSpouseId == 0 ? null : selectedExSpouseId;
                   final godfatherId =
                       selectedGodfatherId == 0 ? null : selectedGodfatherId;
                   final godmotherId =
@@ -1024,6 +1060,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       fatherId: fatherId,
                       motherId: motherId,
                       spouseId: spouseId,
+                      exSpouseId: exSpouseId,
                       godfatherId: godfatherId,
                       godmotherId: godmotherId,
                     );
@@ -1069,6 +1106,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
       'father': null,
       'mother': null,
       'spouse': null,
+      'ex_spouse': null,
       'godfather': null,
       'godmother': null,
     };
@@ -1102,14 +1140,16 @@ class _FamilyScreenState extends State<FamilyScreen> {
 
     final spouses = await db.query(
       'relations',
-      where: "(a_id = ? OR b_id = ?) AND type = 'spouse'",
+      where: "(a_id = ? OR b_id = ?) AND (type = 'spouse' OR type = 'ex_spouse')",
       whereArgs: [memberId, memberId],
     );
-    if (spouses.isNotEmpty) {
-      final row = spouses.first;
+    for (final row in spouses) {
+      final type = row['type'] as String?;
       final aId = row['a_id'] as int?;
       final bId = row['b_id'] as int?;
-      result['spouse'] = aId == memberId ? bId : aId;
+      final other = aId == memberId ? bId : aId;
+      if (type == 'spouse') result['spouse'] = other;
+      if (type == 'ex_spouse') result['ex_spouse'] = other;
     }
 
     return result;
@@ -1121,6 +1161,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     int? fatherId,
     int? motherId,
     int? spouseId,
+    int? exSpouseId,
     int? godfatherId,
     int? godmotherId,
   }) async {
@@ -1130,7 +1171,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
       db,
       'relations',
       where: "(b_id = ? AND (type IN ('father', 'mother', 'godfather', 'godmother'))) OR "
-          "(type = 'spouse' AND (a_id = ? OR b_id = ?))",
+          "(type IN ('spouse', 'ex_spouse') AND (a_id = ? OR b_id = ?))",
       whereArgs: [memberId, memberId, memberId],
     );
 
@@ -1153,6 +1194,13 @@ class _FamilyScreenState extends State<FamilyScreen> {
         'a_id': memberId,
         'b_id': spouseId,
         'type': 'spouse',
+      });
+    }
+    if (exSpouseId != null) {
+      await db.insert('relations', {
+        'a_id': memberId,
+        'b_id': exSpouseId,
+        'type': 'ex_spouse',
       });
     }
     if (godfatherId != null) {
@@ -1225,6 +1273,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     String? fatherName;
     String? motherName;
     String? spouseName;
+    String? exSpouseName;
     String? godfatherName;
     String? godmotherName;
     final children = <String>[];
@@ -1235,10 +1284,16 @@ class _FamilyScreenState extends State<FamilyScreen> {
       final type = row['type'] as String?;
       if (aId == null || bId == null || type == null) continue;
 
-      if (type == 'spouse') {
+      if (type == 'spouse' || type == 'ex_spouse') {
         final otherId = aId == memberId ? bId : aId;
         final name = names[otherId] ?? '';
-        if (name.isNotEmpty) spouseName = name;
+        if (name.isNotEmpty) {
+          if (type == 'spouse') {
+            spouseName = name;
+          } else {
+            exSpouseName = name;
+          }
+        }
       } else if (type == 'godfather' || type == 'godmother') {
         if (bId != memberId) continue;
         final name = names[aId] ?? '';
@@ -1268,6 +1323,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     if (godfatherName != null) lines.add('Крёстный отец: $godfatherName');
     if (godmotherName != null) lines.add('Крёстная мать: $godmotherName');
     if (spouseName != null) lines.add('Супруг(а): $spouseName');
+    if (exSpouseName != null) lines.add('Бывший супруг(а): $exSpouseName');
     if (children.isNotEmpty) lines.add('Дети: ${children.join(', ')}');
 
     return lines;
