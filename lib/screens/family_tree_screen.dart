@@ -79,6 +79,7 @@ class _TreeLayout {
     required this.positions,
     required this.width,
     required this.height,
+    required this.siblings,
   });
 
   final List<_TreePerson> persons;
@@ -86,6 +87,9 @@ class _TreeLayout {
   final Map<int, Offset> positions;
   final double width;
   final double height;
+
+  /// Братья и сёстры по общим родителям — для карточки человека.
+  final Map<int, List<String>> siblings;
 }
 
 class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
@@ -108,6 +112,9 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   /// Кто из семьи — владелец этого телефона. Локальная метка, не синхронизируется.
   String? _mySyncId;
 
+  /// Размер видимой области: нужен, чтобы центрировать дерево на найденном.
+  Size? _viewport;
+
   @override
   void initState() {
     super.initState();
@@ -126,6 +133,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   /// был виден только левый верхний угол: со стороны это выглядит как
   /// «дерево обрезано и уехало за край».
   void _scheduleFit(Size viewport, _TreeLayout layout) {
+    _viewport = viewport;
     if (_fitted || layout.width <= 0 || layout.height <= 0) return;
     if (viewport.width <= 0 || viewport.height <= 0) return;
     _fitted = true;
@@ -143,6 +151,109 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         ..translate(dx, dy)
         ..scale(scale);
     });
+  }
+
+  /// Ставит найденного человека в центр экрана.
+  void _centerOn(int id) {
+    final layout = _layout;
+    final position = layout?.positions[id];
+    final viewport = _viewport;
+    if (layout == null || position == null) return;
+    if (viewport == null || viewport.isEmpty) return;
+
+    // Оставляем текущий масштаб, но не даём узлу стать нечитаемо мелким.
+    final current = _transform.value.getMaxScaleOnAxis();
+    final scale = current < 0.6 ? 0.6 : (current > 1.4 ? 1.4 : current);
+    final centerX = position.dx + _nodeWidth / 2;
+    final centerY = position.dy + _nodeHeight / 2;
+
+    _transform.value = Matrix4.identity()
+      ..translate(
+        viewport.width / 2 - scale * centerX,
+        viewport.height / 2 - scale * centerY,
+      )
+      ..scale(scale);
+  }
+
+  /// Поиск по имени или году рождения с переходом к найденному.
+  Future<void> _searchPerson() async {
+    final layout = _layout;
+    if (layout == null || layout.persons.isEmpty) return;
+
+    final controller = TextEditingController();
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) {
+        var query = '';
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final needle = query.trim().toLowerCase();
+            final matches = layout.persons.where((person) {
+              if (needle.isEmpty) return true;
+              final year =
+                  parseFlexibleDate(person.birthDate)?.year.toString() ?? '';
+              return person.fullName.toLowerCase().contains(needle) ||
+                  year.contains(needle);
+            }).take(60).toList();
+
+            return AlertDialog(
+              title: const Text('Поиск по древу'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 380,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        hintText: 'Имя или год рождения',
+                        prefixIcon: Icon(Icons.search),
+                      ),
+                      onChanged: (value) => setDialogState(() => query = value),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: matches.isEmpty
+                          ? const Center(child: Text('Никого не нашли'))
+                          : ListView.builder(
+                              itemCount: matches.length,
+                              itemBuilder: (context, index) {
+                                final person = matches[index];
+                                final subtitle = <String>[
+                                  if (person.relation.isNotEmpty)
+                                    person.relation,
+                                  if (person.birthDate != null &&
+                                      person.birthDate!.isNotEmpty)
+                                    person.birthDate!,
+                                ].join(' · ');
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(person.fullName),
+                                  subtitle:
+                                      subtitle.isEmpty ? null : Text(subtitle),
+                                  onTap: () =>
+                                      Navigator.pop(dialogContext, person.id),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Закрыть'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (picked != null) _centerOn(picked);
   }
 
   Future<void> _loadTree() async {
@@ -201,6 +312,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         positions: <int, Offset>{},
         width: 0,
         height: 0,
+        siblings: <int, List<String>>{},
       );
     }
 
@@ -402,12 +514,37 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final width = _padding * 2 + maxRowLength * (_nodeWidth + _gapX) - _gapX;
     final height = _padding * 2 + maxGeneration * _rowHeight + _nodeHeight;
 
+    // Братья и сёстры: люди, у которых есть общий родитель с этим человеком.
+    final childrenOf = <int, List<int>>{};
+    for (final entry in parentsOf.entries) {
+      for (final parentId in entry.value) {
+        childrenOf.putIfAbsent(parentId, () => <int>[]).add(entry.key);
+      }
+    }
+    final siblings = <int, List<String>>{};
+    for (final person in persons) {
+      final ids = <int>{};
+      for (final parentId in parentsOf[person.id] ?? const <int>[]) {
+        ids.addAll(childrenOf[parentId] ?? const <int>[]);
+      }
+      ids.remove(person.id);
+      if (ids.isEmpty) continue;
+      final names = <String>[
+        for (final id in ids) (byId[id]?.fullName ?? '').trim(),
+      ]..removeWhere((name) => name.isEmpty);
+      if (names.isNotEmpty) {
+        names.sort();
+        siblings[person.id] = names;
+      }
+    }
+
     return _TreeLayout(
       persons: persons,
       links: links,
       positions: positions,
       width: width,
       height: height,
+      siblings: siblings,
     );
   }
 
@@ -416,6 +553,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final age = ageText(person.birthDate);
     final nextBirthday = nextBirthdayText(person.birthDate);
     final memorial = lifespanText(person.birthDate, person.deathDate);
+    final siblings = _layout?.siblings[person.id] ?? const <String>[];
 
     showModalBottomSheet(
       context: context,
@@ -463,6 +601,14 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              if (siblings.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Братья и сёстры: ${siblings.join(', ')}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
               if (birthDate != null) ...[
                 const SizedBox(height: 8),
                 Text(
@@ -1135,6 +1281,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       appBar: AppBar(
         title: const Text('Фамильное древо'),
         actions: [
+          IconButton(
+            tooltip: 'Поиск по древу',
+            icon: const Icon(Icons.search),
+            onPressed: _searchPerson,
+          ),
           IconButton(
             tooltip: 'Обновить',
             icon: const Icon(Icons.refresh),
