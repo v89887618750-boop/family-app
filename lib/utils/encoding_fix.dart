@@ -61,22 +61,30 @@ class EncodingFix {
   ///
   /// Проходов несколько: часть старых записей испорчена дважды (текст успел
   /// пройти перекодировку два раза), и одного прохода им не хватает.
-  /// Каждый следующий проход запускается только если предыдущий дал валидный
-  /// UTF-8 без мусора, поэтому нормальный текст не страдает: после первого
-  /// же прохода строка перестаёт выглядеть испорченной.
+  ///
+  /// Проверка «не осталось ли мусора» делается только на финальном
+  /// результате: после первого прохода двойного искажения в строке ещё
+  /// законно остаются символы вроде «Ў», «Њ», «Џ» — это часть следующего шага,
+  /// а не признак неудачи.
   static String? repair(String value) {
     var current = value;
     var changed = false;
     for (var pass = 0; pass < 3; pass++) {
-      final next = _repairOnce(current);
+      final next = _decodeOnce(current);
       if (next == null) break;
       current = next;
       changed = true;
     }
-    return changed ? current : null;
+
+    if (!changed) return null;
+    if (_leftover.hasMatch(current)) return null;
+    if (!_cyrillic.hasMatch(current)) return null;
+    return current;
   }
 
-  static String? _repairOnce(String value) {
+  /// Один проход: байты Windows-1251 → UTF-8. null — строку менять не нужно
+  /// или она не складывается в корректный UTF-8.
+  static String? _decodeOnce(String value) {
     if (value.isEmpty) return null;
     if (!_suspicious.hasMatch(value)) return null;
 
@@ -95,8 +103,6 @@ class EncodingFix {
     }
 
     if (fixed == value) return null;
-    if (!_cyrillic.hasMatch(fixed)) return null;
-    if (_leftover.hasMatch(fixed)) return null;
     return fixed;
   }
 }
