@@ -58,7 +58,25 @@ class EncodingFix {
 
   /// Возвращает исправленную строку или null, если строку трогать не нужно
   /// либо безопасно исправить нельзя.
+  ///
+  /// Проходов несколько: часть старых записей испорчена дважды (текст успел
+  /// пройти перекодировку два раза), и одного прохода им не хватает.
+  /// Каждый следующий проход запускается только если предыдущий дал валидный
+  /// UTF-8 без мусора, поэтому нормальный текст не страдает: после первого
+  /// же прохода строка перестаёт выглядеть испорченной.
   static String? repair(String value) {
+    var current = value;
+    var changed = false;
+    for (var pass = 0; pass < 3; pass++) {
+      final next = _repairOnce(current);
+      if (next == null) break;
+      current = next;
+      changed = true;
+    }
+    return changed ? current : null;
+  }
+
+  static String? _repairOnce(String value) {
     if (value.isEmpty) return null;
     if (!_suspicious.hasMatch(value)) return null;
 

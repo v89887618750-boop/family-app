@@ -20,12 +20,27 @@ const Map<String, List<int>> _samples = <String, List<int>>{
 
 String _mojibake(String word) => String.fromCharCodes(_samples[word]!);
 
+/// «Семья», испорченная дважды: старые записи успели пройти перекодировку
+/// два раза, и одного прохода им не хватает.
+const List<int> _doubleMojibake = <int>[
+  1056, 160, 1056, 1035, 1056, 160, 1042, 181, //
+  1056, 160, 1057, 152, 1056, 1038, 1056, 1033,
+  1056, 1038, 1056, 1039,
+];
+
 void main() {
   group('EncodingFix.repair', () {
     test('возвращает читаемый текст', () {
       expect(EncodingFix.repair(_mojibake('Семья')), 'Семья');
       expect(EncodingFix.repair(_mojibake('Моя семья')), 'Моя семья');
       expect(EncodingFix.repair(_mojibake('Настройки')), 'Настройки');
+    });
+
+    test('исправляет двойное искажение', () {
+      expect(
+        EncodingFix.repair(String.fromCharCodes(_doubleMojibake)),
+        'Семья',
+      );
     });
 
     test('не трогает нормальные слова', () {
