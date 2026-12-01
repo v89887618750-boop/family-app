@@ -373,10 +373,19 @@ class _AddEditScreenState extends State<AddEditScreen> {
                   runSpacing: 8,
                   children: _purchasePriorities.map((priority) {
                     final value = priority['value']!;
+                    // Цвета берём из темы: на светлом фоне тёмной темы
+                    // подпись выбранного чипа была почти не видна.
+                    final scheme = Theme.of(context).colorScheme;
+                    final isSelected = _periodicity == value;
                     return ChoiceChip(
                       label: Text('${priority['icon']} ${priority['label']}'),
-                      selected: _periodicity == value,
-                      selectedColor: Colors.teal.shade100,
+                      selected: isSelected,
+                      selectedColor: scheme.primaryContainer,
+                      labelStyle: TextStyle(
+                        color: isSelected
+                            ? scheme.onPrimaryContainer
+                            : scheme.onSurfaceVariant,
+                      ),
                       onSelected: (_) => setState(() => _periodicity = value),
                     );
                   }).toList(),

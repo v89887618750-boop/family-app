@@ -456,6 +456,10 @@ class _NotesScreenState extends State<NotesScreen> {
                   children: _categories.map((category) {
                     final isActive = _activeCategory == category;
                     final color = colorForCategory(category);
+                    // Подпись невыбранного чипа должна читаться на тёмном фоне:
+                    // раньше она всегда была почти чёрной и сливалась.
+                    final isDark =
+                        Theme.of(context).brightness == Brightness.dark;
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: FilterChip(
@@ -467,7 +471,9 @@ class _NotesScreenState extends State<NotesScreen> {
                         labelStyle: TextStyle(
                           fontWeight:
                               isActive ? FontWeight.bold : FontWeight.normal,
-                          color: Colors.black87,
+                          color: isActive
+                              ? Colors.black87
+                              : (isDark ? Colors.white70 : Colors.black87),
                         ),
                         onSelected: (_) => _onCategoryChip(category),
                       ),
