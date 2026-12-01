@@ -1282,7 +1282,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Одинаковые люди (имя и дата рождения). Объединить их в одного?',
+                'Записи с одинаковым именем. Если это один человек — '
+                'объединим их в одну, связи перейдут к ней.',
                 style: TextStyle(fontSize: 13),
               ),
               const SizedBox(height: 12),

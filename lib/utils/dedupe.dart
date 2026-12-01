@@ -17,16 +17,47 @@ class DuplicateGroup {
   int get count => members.length;
 }
 
-String _dedupeKey(Map<String, dynamic> row) {
-  final name = ((row['name'] as String?) ?? '')
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp(r'\s+'), ' ');
-  final date = ((row['bday_date'] as String?) ?? '').trim();
-  return '$name|$date';
+/// Нормализованное имя: регистр и лишние пробелы не должны мешать.
+String _nameKey(String name) =>
+    name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+/// Группирует строки в дубли.
+///
+/// Ключ — имя, а не «имя + дата рождения». У дублей, созданных регистрацией
+/// на новом телефоне, дата часто отсутствует, и по строгому ключу такие пары
+/// не находились вовсе. При этом тёзок не трогаем: если у людей с одинаковым
+/// именем есть две РАЗНЫЕ непустые даты рождения — это разные люди.
+List<DuplicateGroup> groupDuplicateRows(List<Map<String, dynamic>> rows) {
+  final byName = <String, List<Map<String, dynamic>>>{};
+  for (final row in rows) {
+    final name = (row['name'] as String?) ?? '';
+    if (name.trim().isEmpty) continue;
+    byName.putIfAbsent(_nameKey(name), () => <Map<String, dynamic>>[]).add(row);
+  }
+
+  final result = <DuplicateGroup>[];
+  for (final members in byName.values) {
+    if (members.length < 2) continue;
+
+    final dates = <String>{};
+    for (final row in members) {
+      final date = ((row['bday_date'] as String?) ?? '').trim();
+      if (date.isNotEmpty) dates.add(date);
+    }
+    if (dates.length > 1) continue;
+
+    result.add(
+      DuplicateGroup(
+        name: (members.first['name'] as String?) ?? '',
+        birthDate: dates.isEmpty ? null : dates.first,
+        members: members,
+      ),
+    );
+  }
+  return result;
 }
 
-/// Ищет людей с одинаковым именем и датой рождения.
+/// Ищет людей с одинаковым именем.
 ///
 /// Такие дубли появляются, когда на новом телефоне человек проходит
 /// регистрацию, а потом синхронизация привозит его же из облака.
@@ -38,24 +69,7 @@ Future<List<DuplicateGroup>> findDuplicateMembers() async {
     LEFT JOIN birthdays b ON fm.birthday_id = b.id
     ORDER BY fm.id ASC
   ''');
-
-  final grouped = <String, List<Map<String, dynamic>>>{};
-  for (final row in rows) {
-    grouped.putIfAbsent(_dedupeKey(row), () => <Map<String, dynamic>>[]).add(row);
-  }
-
-  final result = <DuplicateGroup>[];
-  for (final entry in grouped.entries) {
-    if (entry.value.length < 2) continue;
-    result.add(
-      DuplicateGroup(
-        name: (entry.value.first['name'] as String?) ?? '',
-        birthDate: entry.value.first['bday_date'] as String?,
-        members: entry.value,
-      ),
-    );
-  }
-  return result;
+  return groupDuplicateRows(rows);
 }
 
 /// Объединяет дубли: оставляет самую старую запись, переносит на неё связи
