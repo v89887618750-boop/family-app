@@ -1,6 +1,8 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../utils/encoding_fix.dart';
+
 /// Р•РґРёРЅР°СЏ С‚РѕС‡РєР° РґРѕСЃС‚СѓРїР° Рє Р»РѕРєР°Р»СЊРЅРѕР№ Р±Р°Р·Рµ РґР°РЅРЅС‹С… РїСЂРёР»РѕР¶РµРЅРёСЏ.
 ///
 /// Р’РµСЂСЃРёСЏ СЃС…РµРјС‹: 17 (РєРѕРјРЅР°С‚С‹: РѕР±С‰РёРµ Рё Р»РёС‡РЅС‹Рµ РґР°РЅРЅС‹Рµ + СЃРµРјРµР№РЅС‹Р№ С‡Р°С‚).
@@ -74,6 +76,7 @@ class DatabaseHelper {
           onConfigure: _onConfigure,
           onCreate: _createDB,
           onUpgrade: _upgradeDB,
+          onOpen: _onOpen,
         ),
       );
     }
@@ -84,12 +87,73 @@ class DatabaseHelper {
       onConfigure: _onConfigure,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
+      onOpen: _onOpen,
     );
   }
 
   Future<void> _onConfigure(Database db) async {
     // РќСѓР¶РЅРѕ РґР»СЏ СЂР°Р±РѕС‚С‹ ON DELETE CASCADE / SET NULL.
     await db.execute('PRAGMA foreign_keys = ON');
+  }
+
+  Future<void> _onOpen(Database db) async {
+    await _repairEncoding(db);
+  }
+
+  /// Одноразовая починка текста, испорченного двойной кодировкой
+  /// (см. [EncodingFix]): «РЎРµРјСЊСЏ» → «Семья».
+  ///
+  /// Триггеры поднимают updated_at у изменённых строк, поэтому исправления
+  /// уезжают в облако и затирают мусор на остальных устройствах.
+  Future<void> _repairEncoding(Database db) async {
+    final done = await db.query(
+      'sync_meta',
+      where: 'key = ?',
+      whereArgs: <Object?>['encoding_fixed_v1'],
+      limit: 1,
+    );
+    if (done.isNotEmpty) return;
+
+    const targets = <String, String>{
+      'rooms': 'name',
+      'categories': 'name',
+      'family_members': 'relation',
+      'tasks': 'category',
+      'purchases': 'category',
+      'notes': 'category',
+      'birthdays': 'category',
+      'gifts': 'category',
+    };
+
+    for (final entry in targets.entries) {
+      try {
+        await _repairColumn(db, entry.key, entry.value);
+      } catch (_) {
+        // Колонки может не быть в старой базе — пропускаем этот шаг.
+      }
+    }
+
+    await db.insert(
+      'sync_meta',
+      <String, dynamic>{'key': 'encoding_fixed_v1', 'value': '1'},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> _repairColumn(Database db, String table, String column) async {
+    final rows = await db.query(table, columns: <String>['id', column]);
+    for (final row in rows) {
+      final value = row[column];
+      if (value is! String || value.isEmpty) continue;
+      final fixed = EncodingFix.repair(value);
+      if (fixed == null) continue;
+      await db.update(
+        table,
+        <String, dynamic>{column: fixed},
+        where: 'id = ?',
+        whereArgs: <Object?>[row['id']],
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -540,7 +604,7 @@ class DatabaseHelper {
   Future<void> _ensureDefaultRoom(Database db) async {
     final existing = await db.query('rooms', limit: 1);
     if (existing.isEmpty) {
-      await db.insert('rooms', <String, dynamic>{'name': 'РњРѕСЏ СЃРµРјСЊСЏ'});
+      await db.insert('rooms', <String, dynamic>{'name': 'Моя семья'});
     }
 
     final rooms = await db.query('rooms', orderBy: 'id ASC', limit: 1);
