@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
@@ -89,13 +90,53 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   bool _loading = true;
   _TreeLayout? _layout;
 
+  /// Управляет зумом и сдвигом холста дерева.
+  final TransformationController _transform = TransformationController();
+
+  /// Дерево подгоняется под экран один раз за загрузку: иначе оно
+  /// открывалось в масштабе 1:1, и на телефоне был виден только угол.
+  bool _fitted = false;
+
   @override
   void initState() {
     super.initState();
     _loadTree();
   }
 
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
+  /// Подгоняет всё дерево под размер экрана — один раз за загрузку.
+  ///
+  /// Без этого InteractiveViewer открывался в масштабе 1:1, и на телефоне
+  /// был виден только левый верхний угол: со стороны это выглядит как
+  /// «дерево обрезано и уехало за край».
+  void _scheduleFit(Size viewport, _TreeLayout layout) {
+    if (_fitted || layout.width <= 0 || layout.height <= 0) return;
+    if (viewport.width <= 0 || viewport.height <= 0) return;
+    _fitted = true;
+
+    final scale = math.min(
+      math.min(viewport.width / layout.width, viewport.height / layout.height),
+      1.0,
+    );
+    final dx = (viewport.width - layout.width * scale) / 2;
+    final dy = (viewport.height - layout.height * scale) / 2;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _transform.value = Matrix4.identity()
+        ..translate(dx, dy)
+        ..scale(scale);
+    });
+  }
+
   Future<void> _loadTree() async {
+    // После обновления данных дерево подгоняется под экран заново.
+    _fitted = false;
     if (!_loading) {
       setState(() => _loading = true);
     }
@@ -246,7 +287,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       byGeneration.putIfAbsent(person.generation, () => <_TreePerson>[]).add(person);
     }
 
-    var maxRowLength = 0;
+    // Исходный порядок: супруги рядом (у них общий корень), дальше по id.
     for (final row in byGeneration.values) {
       row.sort((first, second) {
         final rootFirst = findRoot(first.id);
@@ -254,6 +295,76 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         if (rootFirst != rootSecond) return rootFirst.compareTo(rootSecond);
         return first.id.compareTo(second.id);
       });
+    }
+
+    // --- Порядок внутри поколения: дети под своими родителями ---
+    //
+    // Раньше ряд шёл просто по id, и линия от родителя к ребёнку пересекала
+    // весь ряд. Несколько проходов сверху вниз ставят человека под средним
+    // положением его родителей (метод барицентра). Супругов двигаем группой,
+    // иначе пара разъезжается по разным краям ряда.
+    final generationKeys = byGeneration.keys.toList()..sort();
+    final indexInRow = <int, Map<int, int>>{
+      for (final generation in generationKeys)
+        generation: <int, int>{
+          for (var i = 0; i < byGeneration[generation]!.length; i++)
+            byGeneration[generation]![i].id: i,
+        },
+    };
+
+    for (var pass = 0; pass < 3; pass++) {
+      for (final generation in generationKeys.skip(1)) {
+        final row = byGeneration[generation]!;
+
+        final barycenter = <int, double>{};
+        for (var index = 0; index < row.length; index++) {
+          final person = row[index];
+          final parentIndexes = <double>[];
+          for (final parentId in parentsOf[person.id] ?? const <int>[]) {
+            final parentGeneration = generations[parentId];
+            if (parentGeneration == null || parentGeneration == generation) {
+              continue;
+            }
+            final position = indexInRow[parentGeneration]?[parentId];
+            if (position != null) parentIndexes.add(position.toDouble());
+          }
+          barycenter[person.id] = parentIndexes.isEmpty
+              ? index.toDouble()
+              : parentIndexes.reduce((a, b) => a + b) / parentIndexes.length;
+        }
+
+        final clusters = <int, List<_TreePerson>>{};
+        for (final person in row) {
+          clusters.putIfAbsent(findRoot(person.id), () => <_TreePerson>[]).add(person);
+        }
+
+        double clusterScore(int root) {
+          final members = clusters[root]!;
+          final total = members
+              .map((person) => barycenter[person.id] ?? 0.0)
+              .reduce((a, b) => a + b);
+          return total / members.length;
+        }
+
+        final roots = clusters.keys.toList()
+          ..sort((a, b) {
+            final byScore = clusterScore(a).compareTo(clusterScore(b));
+            if (byScore != 0) return byScore;
+            return a.compareTo(b);
+          });
+
+        byGeneration[generation] = <_TreePerson>[
+          for (final root in roots) ...clusters[root]!,
+        ];
+        indexInRow[generation] = <int, int>{
+          for (var i = 0; i < byGeneration[generation]!.length; i++)
+            byGeneration[generation]![i].id: i,
+        };
+      }
+    }
+
+    var maxRowLength = 0;
+    for (final row in byGeneration.values) {
       if (row.length > maxRowLength) maxRowLength = row.length;
     }
 
@@ -928,12 +1039,16 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
 
     return Stack(
       children: [
-        InteractiveViewer(
-          constrained: false,
-          boundaryMargin: const EdgeInsets.all(200),
-          minScale: 0.2,
-          maxScale: 2.5,
-          child: SizedBox(
+        LayoutBuilder(
+          builder: (context, constraints) {
+            _scheduleFit(constraints.biggest, layout);
+            return InteractiveViewer(
+              transformationController: _transform,
+              constrained: false,
+              boundaryMargin: const EdgeInsets.all(200),
+              minScale: 0.2,
+              maxScale: 2.5,
+              child: SizedBox(
             width: layout.width,
             height: layout.height,
             child: Stack(
@@ -962,6 +1077,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               ],
             ),
           ),
+            );
+          },
         ),
         Positioned(left: 12, bottom: 12, child: _buildLegend()),
       ],
