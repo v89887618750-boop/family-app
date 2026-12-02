@@ -1575,6 +1575,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      onLongPress: () => _openNodeMenu(person),
       onTapDown: (_) => setState(() => _pressedId = person.id),
       onTapCancel: () => setState(() => _pressedId = null),
       onTap: () {
@@ -1823,6 +1824,254 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
       const SnackBar(
         content: Text('Колено открыто! Продолжайте в том же духе.'),
       ),
+    );
+  }
+
+  /// Общая шторка «введите имя» для добавления родственника.
+  Future<String?> _askName({
+    required String title,
+    required String subtitle,
+  }) async {
+    final controller = TextEditingController();
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(subtitle, style: const TextStyle(color: Colors.grey)),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Имя и фамилия',
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (value) =>
+                  Navigator.of(sheetContext).pop(value.trim()),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () =>
+                    Navigator.of(sheetContext).pop(controller.text.trim()),
+                child: const Text('Сохранить'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final trimmed = (result ?? '').trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  /// Контекстное меню по долгому нажатию на карточку.
+  Future<void> _openNodeMenu(_TreePerson person) async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                shortName(person.fullName),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text('Добавить родственника'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.arrow_upward),
+              title: const Text('Добавить родителя'),
+              onTap: () => Navigator.of(sheetContext).pop('parent'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.favorite_border),
+              title: const Text('Добавить супруга'),
+              onTap: () => Navigator.of(sheetContext).pop('spouse'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.arrow_downward),
+              title: const Text('Добавить ребёнка'),
+              onTap: () => Navigator.of(sheetContext).pop('child'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: const Text('Редактировать профиль'),
+              onTap: () => Navigator.of(sheetContext).pop('edit'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (kind == null) return;
+    if (kind == 'edit') {
+      _onNodeTap(person);
+      return;
+    }
+    await _addRelative(person, kind);
+  }
+
+  /// Добавляет родителя, супруга или ребёнка без ухода с экрана.
+  Future<void> _addRelative(_TreePerson person, String kind) async {
+    final isParent = kind == 'parent';
+    final isSpouse = kind == 'spouse';
+
+    final name = await _askName(
+      title: isParent
+          ? 'Добавить родителя'
+          : (isSpouse ? 'Добавить супруга' : 'Добавить ребёнка'),
+      subtitle: 'Для ${shortName(person.fullName)}',
+    );
+    if (name == null) return;
+
+    final db = await DatabaseHelper.instance.database;
+    final newId = await db.insert('family_members', <String, dynamic>{
+      'name': name,
+      'relation': isParent
+          ? 'Родитель'
+          : (isSpouse ? 'Супруг(а)' : 'Ребёнок'),
+    });
+
+    if (isParent) {
+      // Дополняем союз ребёнка, где не хватает партнёра, иначе создаём новый.
+      bool filled = false;
+      final links = await db.query(
+        'family_children',
+        where: 'child_id = ?',
+        whereArgs: <Object?>[person.id],
+      );
+      for (final link in links) {
+        final rows = await db.query(
+          'families',
+          where: 'id = ?',
+          whereArgs: <Object?>[link['family_id']],
+          limit: 1,
+        );
+        if (rows.isEmpty) continue;
+        final row = rows.first;
+        if (row['partner_a_id'] != null && row['partner_b_id'] != null) {
+          continue;
+        }
+        await db.update(
+          'families',
+          <String, dynamic>{
+            if (row['partner_a_id'] == null)
+              'partner_a_id': newId
+            else
+              'partner_b_id': newId,
+          },
+          where: 'id = ?',
+          whereArgs: <Object?>[row['id']],
+        );
+        filled = true;
+        break;
+      }
+      if (!filled) {
+        final familyId = await db.insert('families', <String, dynamic>{
+          'partner_a_id': newId,
+          'type': 'married',
+        });
+        await db.insert('family_children', <String, dynamic>{
+          'family_id': familyId,
+          'child_id': person.id,
+          'relation_type': 'birth',
+          'relation_to_a': 'birth',
+          'relation_to_b': 'birth',
+        });
+      }
+    } else if (isSpouse) {
+      // Заполняем пустую половину существующего союза или создаём новый.
+      final rows = await db.query(
+        'families',
+        where: 'partner_a_id = ? OR partner_b_id = ?',
+        whereArgs: <Object?>[person.id, person.id],
+      );
+      Map<String, dynamic>? target;
+      for (final row in rows) {
+        if (row['partner_a_id'] == null || row['partner_b_id'] == null) {
+          target = row;
+          break;
+        }
+      }
+      if (target == null) {
+        await db.insert('families', <String, dynamic>{
+          'partner_a_id': person.id,
+          'partner_b_id': newId,
+          'type': 'married',
+        });
+      } else {
+        await db.update(
+          'families',
+          <String, dynamic>{
+            if (target['partner_a_id'] == null)
+              'partner_a_id': newId
+            else
+              'partner_b_id': newId,
+          },
+          where: 'id = ?',
+          whereArgs: <Object?>[target['id']],
+        );
+      }
+    } else {
+      // Ребёнок привязывается к союзу персоны; если союза нет — создаём.
+      final rows = await db.query(
+        'families',
+        where: 'partner_a_id = ? OR partner_b_id = ?',
+        whereArgs: <Object?>[person.id, person.id],
+      );
+      int familyId;
+      if (rows.isEmpty) {
+        familyId = await db.insert('families', <String, dynamic>{
+          'partner_a_id': person.id,
+          'type': 'married',
+        });
+      } else {
+        familyId = rows.first['id'] as int;
+      }
+      await db.insert('family_children', <String, dynamic>{
+        'family_id': familyId,
+        'child_id': newId,
+        'relation_type': 'birth',
+        'relation_to_a': 'birth',
+        'relation_to_b': 'birth',
+      });
+    }
+
+    AppEvents.dataChanged();
+    await _loadTree();
+    if (!mounted) return;
+    _centerOn(newId);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Древо обновлено')),
     );
   }
 
