@@ -1426,6 +1426,40 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     try {
       final db = await DatabaseHelper.instance.database;
 
+      // Не создаём двойника: если человек с таким именем уже есть, предлагаем
+      // использовать существующую запись. Иначе в древе появляются два
+      // одинаковых узла — ровно то, что видно как «это один и тот же человек».
+      final twinId = await _findSamePerson(fullName, dateStr);
+      if (twinId != null && mounted) {
+        final reuse = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Такой человек уже есть'),
+            content: Text(
+              '«$fullName» уже есть в семье. Использовать существующую '
+              'запись вместо создания новой?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Создать нового'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Использовать'),
+              ),
+            ],
+          ),
+        );
+
+        if (reuse == true) {
+          await _linkRelative(db, anchor, twinId, kind, relation);
+          AppEvents.dataChanged();
+          await _loadTree();
+          return;
+        }
+      }
+
       int? birthdayId;
       if (dateStr != null) {
         birthdayId = await db.insert('birthdays', {
@@ -1453,6 +1487,60 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
         );
       }
     }
+  }
+
+  /// Спрашивает, использовать ли уже существующего тёзку.
+  ///
+  /// Возвращает его id, если пользователь согласился, иначе null.
+  Future<int?> _askReuseTwin(String fullName, String? date) async {
+    final twinId = await _findSamePerson(fullName, date);
+    if (twinId == null || !mounted) return null;
+
+    final reuse = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Такой человек уже есть'),
+        content: Text(
+          '«$fullName» уже есть в семье. Использовать существующую '
+          'запись вместо создания новой?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Создать нового'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Использовать'),
+          ),
+        ],
+      ),
+    );
+
+    return reuse == true ? twinId : null;
+  }
+
+  /// Ищет уже существующего человека с тем же именем (и датой, если она есть).
+  ///
+  /// Дата сравнивается только когда она указана у обеих записей: пустая дата
+  /// не должна мешать найти тёзку.
+  Future<int?> _findSamePerson(String fullName, String? date) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.rawQuery(
+      'SELECT m.id AS id, b.date AS bdate FROM family_members m '
+      'LEFT JOIN birthdays b ON b.id = m.birthday_id '
+      'WHERE lower(trim(m.name)) = ? LIMIT 5',
+      <Object?>[fullName.trim().toLowerCase()],
+    );
+    if (rows.isEmpty) return null;
+
+    if (date == null) return rows.first['id'] as int;
+
+    for (final row in rows) {
+      final stored = row['bdate'] as String?;
+      if (stored == null || stored == date) return row['id'] as int;
+    }
+    return null;
   }
 
   /// Записывает связи между новым человеком и тем, чей узел нажали.
@@ -1763,10 +1851,12 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     if (trimmed.isEmpty) return;
 
     final db = await DatabaseHelper.instance.database;
-    final newId = await db.insert('family_members', <String, dynamic>{
-      'name': trimmed,
-      'relation': isFather ? 'Отец' : 'Мать',
-    });
+    final twin = await _askReuseTwin(trimmed, null);
+    final newId = twin ??
+        await db.insert('family_members', <String, dynamic>{
+          'name': trimmed,
+          'relation': isFather ? 'Отец' : 'Мать',
+        });
 
     // Если у ребёнка уже есть союз с одним родителем — дополняем его,
     // иначе создаём новый союз с единственным партнёром.
