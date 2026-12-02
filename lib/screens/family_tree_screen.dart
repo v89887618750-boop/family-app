@@ -197,6 +197,137 @@ class _DashedLineSample extends CustomPainter {
       oldDelegate.color != color;
 }
 
+/// Короткая вспышка конфетти поверх экрана после добавления человека.
+class _ConfettiBurst extends StatefulWidget {
+  const _ConfettiBurst({required this.onDone});
+
+  final VoidCallback onDone;
+
+  @override
+  State<_ConfettiBurst> createState() => _ConfettiBurstState();
+}
+
+class _ConfettiBurstState extends State<_ConfettiBurst>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+
+  late final List<_ConfettiParticle> _particles;
+
+  @override
+  void initState() {
+    super.initState();
+    final random = math.Random();
+    const palette = <Color>[
+      Colors.teal,
+      Colors.orange,
+      Colors.pinkAccent,
+      Colors.amber,
+      Colors.purpleAccent,
+    ];
+
+    _particles = List<_ConfettiParticle>.generate(40, (index) {
+      return _ConfettiParticle(
+        x: random.nextDouble(),
+        delay: random.nextDouble() * 0.4,
+        speed: 0.5 + random.nextDouble() * 0.7,
+        size: 4 + random.nextDouble() * 5,
+        drift: (random.nextDouble() - 0.5) * 0.25,
+        color: palette[random.nextInt(palette.length)],
+      );
+    });
+
+    _controller.forward().whenComplete(widget.onDone);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) => CustomPaint(
+          painter: _ConfettiPainter(
+            particles: _particles,
+            progress: _controller.value,
+          ),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfettiParticle {
+  const _ConfettiParticle({
+    required this.x,
+    required this.delay,
+    required this.speed,
+    required this.size,
+    required this.drift,
+    required this.color,
+  });
+
+  final double x;
+  final double delay;
+  final double speed;
+  final double size;
+  final double drift;
+  final Color color;
+}
+
+class _ConfettiPainter extends CustomPainter {
+  _ConfettiPainter({required this.particles, required this.progress});
+
+  final List<_ConfettiParticle> particles;
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint();
+
+    for (final particle in particles) {
+      final span = 1 - particle.delay;
+      if (span <= 0) continue;
+
+      final local = ((progress - particle.delay) / span).clamp(0.0, 1.0);
+      if (local <= 0) continue;
+
+      final x = size.width * (particle.x + particle.drift * local);
+      final y = size.height * (local * particle.speed) - 20;
+      if (y > size.height) continue;
+
+      paint.color = particle.color.withOpacity(1 - local * 0.7);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(local * 6 + particle.drift);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: particle.size,
+            height: particle.size * 0.6,
+          ),
+          const Radius.circular(1),
+        ),
+        paint,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConfettiPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
 /// Пунктирная рамка пустой ячейки.
 class _DashedBorderPainter extends CustomPainter {
   _DashedBorderPainter({required this.color});
@@ -598,6 +729,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
 
     // Шины детей: ключ союза → дети с признаком «неродной».
     final busDraft = <String, List<({int childId, bool step})>>{};
+    final unionKids = <String, List<({int childId, bool step})>>{};
     final unionPartners = <String, ({int? a, int? b})>{};
 
     for (final entry in unions.entries) {
@@ -650,10 +782,34 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
         busKids.add((childId: child.id, step: isStep));
       }
 
-      if (busKids.isNotEmpty) {
-        busDraft[entry.key] = busKids;
-        unionPartners[entry.key] = (a: aId, b: bId);
+      if (busKids.isNotEmpty) unionKids[entry.key] = busKids;
+    }
+
+    // Каждый ребёнок рисуется только на одной шине. Иначе союз
+    // «Владимир + Татьяна» и одиночный союз «Владимир» дают две шины
+    // на одних и тех же детей, и линии двоятся.
+    final claimed = <int>{};
+    final orderedUnionKeys = unions.keys.toList()
+      ..sort((first, second) {
+        final firstPair = unions[first]!.b != null ? 0 : 1;
+        final secondPair = unions[second]!.b != null ? 0 : 1;
+        return firstPair.compareTo(secondPair);
+      });
+
+    for (final key in orderedUnionKeys) {
+      final kids = unionKids[key];
+      if (kids == null) continue;
+
+      final unique = <({int childId, bool step})>[];
+      for (final child in kids) {
+        if (claimed.contains(child.childId)) continue;
+        claimed.add(child.childId);
+        unique.add(child);
       }
+      if (unique.isEmpty) continue;
+
+      busDraft[key] = unique;
+      unionPartners[key] = (a: unions[key]!.a, b: unions[key]!.b);
     }
 
     // Крёстные остаются в старой таблице: к союзам они не относятся.
@@ -1456,6 +1612,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
           await _linkRelative(db, anchor, twinId, kind, relation);
           AppEvents.dataChanged();
           await _loadTree();
+          _celebrate();
           return;
         }
       }
@@ -1480,6 +1637,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
 
       AppEvents.dataChanged();
       await _loadTree();
+      _celebrate();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1773,6 +1931,18 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     );
   }
 
+  /// Короткое конфетти после успешного добавления родственника.
+  void _celebrate() {
+    if (!mounted) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => _ConfettiBurst(onDone: () => entry.remove()),
+    );
+    overlay.insert(entry);
+  }
+
   /// Форма добавления родителя прямо из пустой ячейки.
   ///
   /// Тип связи уже выбран, остаётся ввести имя. Человек пишется в базу,
@@ -1910,6 +2080,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     await _loadTree();
     if (!mounted) return;
     _centerOn(newId);
+    _celebrate();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Колено открыто! Продолжайте в том же духе.'),
@@ -2594,6 +2765,7 @@ class _TreePainter extends CustomPainter {
         oldDelegate.buses != buses;
   }
 }
+
 
 
 
