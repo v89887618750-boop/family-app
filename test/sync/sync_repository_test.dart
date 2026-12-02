@@ -88,6 +88,24 @@ const List<String> _schema = <String>[
   )
   ''',
   '''
+  CREATE TABLE messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    author_name TEXT,
+    author_sync_id TEXT,
+    text TEXT NOT NULL,
+    created_at TEXT,
+    kind TEXT DEFAULT 'text',
+    photo_url TEXT,
+    photo_path TEXT,
+    status TEXT DEFAULT 'sent',
+    sync_state TEXT DEFAULT 'synced',
+    sent_at TEXT,
+    attempts INTEGER DEFAULT 0,
+    sync_id TEXT,
+    updated_at INTEGER DEFAULT 0
+  )
+  ''',
+  '''
   CREATE TABLE meter_readings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id INTEGER,
@@ -516,6 +534,34 @@ void main() {
       expect(await repo.countPending(50), 2);
       expect(await repo.countPending(0), 3);
       expect(await repo.countPending(1000), 0);
+    });
+  });
+
+  group('messages: очередь чата и общая синхронизация', () {
+    test('pending не уходит общей синхронизацией, sent уходит', () async {
+      await db.insert('messages', <String, dynamic>{
+        'author_name': 'Я',
+        'text': 'в очереди',
+        'created_at': '2026-01-01T10:00:00',
+        'kind': 'text',
+        'status': 'pending',
+        'sync_id': 'm-pending',
+        'updated_at': 10,
+      });
+      await db.insert('messages', <String, dynamic>{
+        'author_name': 'Я',
+        'text': 'отправлено',
+        'created_at': '2026-01-01T10:01:00',
+        'kind': 'text',
+        'status': 'sent',
+        'sync_id': 'm-sent',
+        'updated_at': 11,
+      });
+
+      final changes = await repo.collectChanges('messages', 0);
+
+      expect(changes, hasLength(1));
+      expect(changes.first['sync_id'], 'm-sent');
     });
   });
 

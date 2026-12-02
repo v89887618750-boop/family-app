@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'db/database_helper.dart';
+import 'chat/chat_sync.dart';
 import 'screens/home_screen.dart';
 import 'screens/registration_screen.dart';
 import 'sync/sync_service.dart';
@@ -83,7 +84,25 @@ Future<void> _bootstrap() async {
   // Автоматическая синхронизация: если семья уже подключена к облаку,
   // данные подтягиваются сами — кнопка «Синхронизировать» остаётся для ручного
   // запуска. Ошибки здесь не показываются и не мешают работе.
+  await _guarded('Очередь чата', () => ChatSync.flush());
   await _guarded('Автосинхронизация', () => SyncService.autoSync());
+}
+
+/// Толкает очередь чата и подтягивает облако.
+///
+/// Порядок важен: сначала `ChatSync.flush` (он загружает фото и только потом
+/// ставит сообщению `sent`), затем общая синхронизация.
+Future<void> _syncNow() async {
+  try {
+    await ChatSync.flush();
+  } catch (_) {
+    // без сети очередь останется до следующего раза
+  }
+  try {
+    await SyncService.autoSync();
+  } catch (_) {
+    // без сети работаем на локальных данных
+  }
 }
 
 /// Выполняет шаг инициализации, не давая ему уронить или подвесить приложение.
@@ -188,7 +207,9 @@ class _FamilyListsAppState extends State<FamilyListsApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(SyncService.autoSync());
+      // Сообщение, отправленное офлайн и закрытое в фоне, должно уйти
+      // при возврате в приложение — даже если чат не открывали.
+      unawaited(_syncNow());
       if (_themeAuto) _applyAutoTheme();
     }
   }
