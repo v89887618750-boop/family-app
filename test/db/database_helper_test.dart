@@ -392,9 +392,11 @@ void main() {
       final db = await DatabaseHelper.instance.database;
       final aId = await db.insert('family_members', <String, dynamic>{
         'name': 'A',
+        'relation': '',
       });
       final bId = await db.insert('family_members', <String, dynamic>{
         'name': 'B',
+        'relation': '',
       });
 
       await expectLater(
