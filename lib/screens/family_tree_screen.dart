@@ -9,6 +9,7 @@ import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
 import '../utils/tree_bus.dart';
+import '../utils/tree_generations.dart';
 import 'gifts_screen.dart';
 
 /// Кем приходится новый человек тому, чей узел нажали.
@@ -482,44 +483,12 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       }
     }
 
-    // --- Поколения: потомки глубже родителей, супруги на одном уровне ---
-    final generations = <int, int>{for (final person in persons) person.id: 0};
-    final iterations = persons.length + 3;
-
-    for (var step = 0; step < iterations; step++) {
-      for (final entry in parentsOf.entries) {
-        var maxParent = -1;
-        for (final parentId in entry.value) {
-          final parentGeneration = generations[parentId] ?? 0;
-          if (parentGeneration > maxParent) maxParent = parentGeneration;
-        }
-        final current = generations[entry.key] ?? 0;
-        if (maxParent >= 0 && current < maxParent + 1) {
-          generations[entry.key] = maxParent + 1;
-        }
-      }
-
-      for (final entry in spouseOf.entries) {
-        var maxGeneration = 0;
-        for (final id in [entry.key, ...entry.value]) {
-          final generation = generations[id] ?? 0;
-          if (generation > maxGeneration) maxGeneration = generation;
-        }
-        generations[entry.key] = maxGeneration;
-        for (final id in entry.value) {
-          generations[id] = maxGeneration;
-        }
-      }
-    }
-
-    // Страховка от циклов: значения не должны «уезжать» в бесконечность.
-    final generationLimit = persons.length;
-    for (final id in generations.keys.toList()) {
-      final generation = generations[id] ?? 0;
-      if (generation > generationLimit) {
-        generations[id] = 0;
-      }
-    }
+    // --- Поколения: чистая функция с юнит-тестами (tree_generations.dart) ---
+    final generations = computeGenerations(
+      ids: persons.map((person) => person.id),
+      parentsOf: parentsOf,
+      spouseOf: spouseOf,
+    );
 
     for (final person in persons) {
       person.generation = generations[person.id] ?? 0;
@@ -1773,11 +1742,32 @@ class _TreePainter extends CustomPainter {
         final right = from.dx < to.dx ? to : from;
         final start = Offset(left.dx + nodeWidth, y);
         final end = Offset(right.dx, y);
+        final gap = end.dx - start.dx;
+
         if (link.isFormerSpouse) {
-          _drawDashedLine(canvas, start, end, formerSpousePaint);
+          // Далеко разошедшихся бывших супругов соединяем дугой поверху:
+          // прямая линия на этом расстоянии читалась бы как текущий брак.
+          if (gap > nodeWidth * 1.5) {
+            final control = Offset(
+              (start.dx + end.dx) / 2,
+              y - nodeWidth * 0.6,
+            );
+            _drawDashedCurve(canvas, start, control, end, formerSpousePaint);
+          } else {
+            _drawDashedLine(canvas, start, end, formerSpousePaint);
+          }
         } else {
           canvas.drawLine(start, end, spousePaint);
         }
+      } else if (link.isGodparent) {
+        // Крёстная связь — дуга в обход соседних карточек, пунктиром.
+        final start = Offset(from.dx + nodeWidth / 2, from.dy + nodeHeight);
+        final end = Offset(to.dx + nodeWidth / 2, to.dy);
+        final control = Offset(
+          (start.dx + end.dx) / 2 + nodeWidth * 0.7,
+          (start.dy + end.dy) / 2,
+        );
+        _drawDashedCurve(canvas, start, control, end, godPaint);
       } else {
         final start = Offset(from.dx + nodeWidth / 2, from.dy + nodeHeight);
         final end = Offset(to.dx + nodeWidth / 2, to.dy);
@@ -1789,9 +1779,7 @@ class _TreePainter extends CustomPainter {
           ..lineTo(end.dx, end.dy);
         canvas.drawPath(
           path,
-          link.isGodparent
-              ? godPaint
-              : (link.isStepParent ? stepPaint : parentPaint),
+          link.isStepParent ? stepPaint : parentPaint,
         );
       }
     }
@@ -1857,6 +1845,38 @@ class _TreePainter extends CustomPainter {
       );
       position = end + gap;
     }
+  }
+
+  /// Пунктирная кривая Безье: используется для крёстных связей и далёких
+  /// бывших супругов, чтобы линия огибала карточки, а не шла сквозь них.
+  void _drawDashedCurve(
+    Canvas canvas,
+    Offset from,
+    Offset control,
+    Offset to,
+    Paint paint,
+  ) {
+    const steps = 48;
+    Offset? previous;
+    var draw = true;
+
+    for (var index = 0; index <= steps; index++) {
+      final t = index / steps;
+      final point = _quadraticAt(from, control, to, t);
+      if (previous != null) {
+        if (draw) canvas.drawLine(previous, point, paint);
+        draw = !draw;
+      }
+      previous = point;
+    }
+  }
+
+  Offset _quadraticAt(Offset from, Offset control, Offset to, double t) {
+    final inverse = 1 - t;
+    return Offset(
+      inverse * inverse * from.dx + 2 * inverse * t * control.dx + t * t * to.dx,
+      inverse * inverse * from.dy + 2 * inverse * t * control.dy + t * t * to.dy,
+    );
   }
 
   @override
