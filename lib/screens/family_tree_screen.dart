@@ -8,6 +8,7 @@ import '../db/database_helper.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
+import '../utils/tree_bus.dart';
 import 'gifts_screen.dart';
 
 /// Кем приходится новый человек тому, чей узел нажали.
@@ -74,6 +75,31 @@ class _TreeLink {
   bool get isGodparent => type == 'godfather' || type == 'godmother';
 }
 
+/// Шина детей одного союза.
+///
+/// Без неё все линии «родитель → ребёнок» шли на одной высоте и сливались
+/// в общую горизонталь: дети разных семей выглядели родными братьями.
+class _FamilyBus {
+  _FamilyBus({
+    required this.children,
+    required this.junctionX,
+    required this.parentBottom,
+    required this.bottomY,
+  });
+
+  /// Дети союза с признаком «неродной».
+  final List<({int childId, bool step})> children;
+
+  /// Середина между партнёрами: отсюда идёт ствол вниз.
+  final double junctionX;
+
+  /// Низ карточек партнёров.
+  final double parentBottom;
+
+  /// Своя высота горизонтальной шины у каждой семьи.
+  final double bottomY;
+}
+
 /// Готовая раскладка дерева.
 class _TreeLayout {
   _TreeLayout({
@@ -85,6 +111,7 @@ class _TreeLayout {
     required this.siblings,
     required this.partners,
     required this.children,
+    required this.buses,
   });
 
   final List<_TreePerson> persons;
@@ -101,6 +128,9 @@ class _TreeLayout {
 
   /// Дети человека по всем его союзам.
   final Map<int, List<String>> children;
+
+  /// Шины детей по союзам: у каждой семьи своя высота.
+  final List<_FamilyBus> buses;
 }
 
 class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
@@ -356,6 +386,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         siblings: <int, List<String>>{},
         partners: <int, List<String>>{},
         children: <int, List<String>>{},
+        buses: const <_FamilyBus>[],
       );
     }
 
@@ -383,6 +414,9 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       ));
     }
 
+    // Шины детей по союзам: familyId → дети с признаком «неродной».
+    final busDraft = <int, List<({int childId, bool step})>>{};
+
     for (final row in familyRows) {
       final familyId = row['id'] as int?;
       if (familyId == null) continue;
@@ -392,8 +426,10 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       final type = (row['type'] as String?) ?? 'married';
       final isDivorced = type == 'divorced';
 
-      if (aId != null && bId != null &&
-          byId.containsKey(aId) && byId.containsKey(bId)) {
+      if (aId != null &&
+          bId != null &&
+          byId.containsKey(aId) &&
+          byId.containsKey(bId)) {
         links.add(_TreeLink(
           fromId: aId,
           toId: bId,
@@ -403,27 +439,31 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         spouseOf.putIfAbsent(bId, () => <int>[]).add(aId);
       }
 
+      // Дети рисуются не отдельными линиями, а через шину союза:
+      // у каждой семьи своя высота, иначе горизонтали разных семей
+      // сливаются в одну общую линию.
+      final busKids = <({int childId, bool step})>[];
       for (final child in childrenByFamily[familyId] ??
           const <({int id, String relToA, String relToB})>[]) {
-        // Стиль линии выбирается по отношению к конкретному партнёру.
-        for (final pair in <(int?, String)>[
-          (aId, child.relToA),
-          (bId, child.relToB),
-        ]) {
-          final parentId = pair.$1;
-          final relation = pair.$2;
+        final relations = <String>[
+          if (aId != null && aId != child.id) child.relToA,
+          if (bId != null && bId != child.id) child.relToB,
+        ];
+
+        var attached = false;
+        for (final parentId in <int?>[aId, bId]) {
           if (parentId == null || !byId.containsKey(parentId)) continue;
           if (parentId == child.id) continue;
-
-          final isStep = relation == 'step' || relation == 'foster';
-          links.add(_TreeLink(
-            fromId: parentId,
-            toId: child.id,
-            type: isStep ? 'parent_step' : 'parent',
-          ));
           parentsOf.putIfAbsent(child.id, () => <int>[]).add(parentId);
+          attached = true;
         }
+        if (!attached) continue;
+
+        final isStep = relations.isNotEmpty &&
+            relations.every((r) => r == 'step' || r == 'foster');
+        busKids.add((childId: child.id, step: isStep));
       }
+      if (busKids.isNotEmpty) busDraft[familyId] = busKids;
     }
 
     // Крёстные остаются в старой таблице: к союзам они не относятся.
@@ -696,6 +736,57 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       ];
     });
 
+    // Собираем шины: под каждой парой своя горизонталь на своей высоте.
+    final drafts = <_FamilyBus>[];
+    for (final row in familyRows) {
+      final familyId = row['id'] as int?;
+      if (familyId == null) continue;
+      final kids = busDraft[familyId];
+      if (kids == null || kids.isEmpty) continue;
+
+      final partnerIds = <int>[
+        if (row['partner_a_id'] is int) row['partner_a_id'] as int,
+        if (row['partner_b_id'] is int) row['partner_b_id'] as int,
+      ].where(byId.containsKey).toList();
+      if (partnerIds.isEmpty) continue;
+
+      final partnerPositions = <Offset>[
+        for (final id in partnerIds)
+          if (positions[id] != null) positions[id]!,
+      ];
+      if (partnerPositions.isEmpty) continue;
+
+      final junctionX = partnerPositions
+              .map((p) => p.dx + _nodeWidth / 2)
+              .reduce((a, b) => a + b) /
+          partnerPositions.length;
+      final parentBottom = partnerPositions
+          .map((p) => p.dy + _nodeHeight)
+          .reduce((a, b) => a > b ? a : b);
+
+      drafts.add(_FamilyBus(
+        children: kids,
+        junctionX: junctionX,
+        parentBottom: parentBottom,
+        bottomY: 0,
+      ));
+    }
+
+    // Слева направо: у первой семьи шина выше, у следующей — ниже.
+    drafts.sort((a, b) => a.junctionX.compareTo(b.junctionX));
+    final buses = <_FamilyBus>[];
+    final rowCounters = <double, int>{};
+    for (final draft in drafts) {
+      final index = rowCounters[draft.parentBottom] ?? 0;
+      rowCounters[draft.parentBottom] = index + 1;
+      buses.add(_FamilyBus(
+        children: draft.children,
+        junctionX: draft.junctionX,
+        parentBottom: draft.parentBottom,
+        bottomY: busYFor(draft.parentBottom, index),
+      ));
+    }
+
     return _TreeLayout(
       persons: persons,
       links: links,
@@ -705,6 +796,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       siblings: siblings,
       partners: partnersMap,
       children: childrenMap,
+      buses: buses,
     );
   }
 
@@ -1565,6 +1657,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                     painter: _TreePainter(
                       positions: layout.positions,
                       links: layout.links,
+                      buses: layout.buses,
                       nodeWidth: _nodeWidth,
                       nodeHeight: _nodeHeight,
                     ),
@@ -1624,12 +1717,17 @@ class _TreePainter extends CustomPainter {
   _TreePainter({
     required this.positions,
     required this.links,
+    required this.buses,
     required this.nodeWidth,
     required this.nodeHeight,
   });
 
   final Map<int, Offset> positions;
   final List<_TreeLink> links;
+
+  /// Шины детей: по одной на союз, каждая на своей высоте.
+  final List<_FamilyBus> buses;
+
   final double nodeWidth;
   final double nodeHeight;
 
@@ -1697,6 +1795,49 @@ class _TreePainter extends CustomPainter {
         );
       }
     }
+
+    _paintBuses(canvas, parentPaint, stepPaint);
+  }
+
+  /// Дети одного союза: ствол от середины пары, горизонталь и ветки вниз.
+  ///
+  /// Каждая семья получает свою высоту шины, поэтому линии разных союзов
+  /// не сливаются в одну и дети разных семей не выглядят родными.
+  void _paintBuses(Canvas canvas, Paint parentPaint, Paint stepPaint) {
+    for (final bus in buses) {
+      final centers = <double>[
+        bus.junctionX,
+        for (final child in bus.children)
+          if (positions[child.childId] != null)
+            positions[child.childId]!.dx + nodeWidth / 2,
+      ];
+      if (centers.length < 2) continue;
+
+      final left = centers.reduce((a, b) => a < b ? a : b);
+      final right = centers.reduce((a, b) => a > b ? a : b);
+
+      canvas.drawLine(
+        Offset(bus.junctionX, bus.parentBottom),
+        Offset(bus.junctionX, bus.bottomY),
+        parentPaint,
+      );
+      canvas.drawLine(
+        Offset(left, bus.bottomY),
+        Offset(right, bus.bottomY),
+        parentPaint,
+      );
+
+      for (final child in bus.children) {
+        final position = positions[child.childId];
+        if (position == null) continue;
+        final x = position.dx + nodeWidth / 2;
+        canvas.drawLine(
+          Offset(x, bus.bottomY),
+          Offset(x, position.dy),
+          child.step ? stepPaint : parentPaint,
+        );
+      }
+    }
   }
 
   /// Пунктирная линия — для бывших супругов.
@@ -1720,6 +1861,9 @@ class _TreePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TreePainter oldDelegate) {
-    return oldDelegate.positions != positions || oldDelegate.links != links;
+    return oldDelegate.positions != positions ||
+        oldDelegate.links != links ||
+        oldDelegate.buses != buses;
   }
 }
+
