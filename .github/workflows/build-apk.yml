@@ -335,12 +335,24 @@ jobs:
 
           # Лог сборки сохраняем и при падении печатаем его хвост аннотациями:
           # иначе причина видна только в веб-интерфейсе, а через API — нет.
+          #
+          # Вторая попытка — из-за нестабильности самого раннера: задача
+          # `:gradle:compileGroovy` (плагин Flutter, не наш код) иногда падает
+          # без причины и успешно собирается при повторе. Тесты и анализ
+          # к этому моменту уже прошли.
           set +e
-          flutter build apk --release \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
-            --dart-define=BUILD_TAG="$BUILD_TAG" > build.log 2>&1
-          status=$?
+          status=1
+          for attempt in 1 2; do
+            flutter build apk --release \
+              --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+              --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+              --dart-define=BUILD_TAG="$BUILD_TAG" > build.log 2>&1
+            status=$?
+            if [ $status -eq 0 ]; then break; fi
+            echo "::warning::Сборка APK не удалась (попытка $attempt из 2), повторяем."
+            tail -20 build.log
+            sleep 10
+          done
 
           if [ $status -ne 0 ]; then
             grep -E "FAILURE|error:|Error:|What went wrong|Execution failed|Caused by" build.log \
