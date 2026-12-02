@@ -262,12 +262,16 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     if (viewport.width <= 0 || viewport.height <= 0) return;
     _fitted = true;
 
-    final scale = math.min(
+    // Минимальный масштаб InteractiveViewer — 0.3: если подгонка попросит
+    // меньше, виджет всё равно прижмёт к 0.3, и дерево «уедет» за правый
+    // край. Поэтому ограничиваем и центрируем так, чтобы левый край был виден.
+    final fitted = math.min(
       math.min(viewport.width / layout.width, viewport.height / layout.height),
       1.0,
     );
-    final dx = (viewport.width - layout.width * scale) / 2;
-    final dy = (viewport.height - layout.height * scale) / 2;
+    final scale = math.max(0.3, fitted);
+    final dx = math.max(0.0, (viewport.width - layout.width * scale) / 2);
+    final dy = math.max(0.0, (viewport.height - layout.height * scale) / 2);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1384,6 +1388,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     final selected = _selectedId == person.id;
 
     return GestureDetector(
+      behavior: HitTestBehavior.translucent,
       onTapDown: (_) => setState(() => _pressedId = person.id),
       onTapCancel: () => setState(() => _pressedId = null),
       onTap: () {
@@ -1509,6 +1514,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     final childName = child == null ? '' : shortName(child.fullName);
 
     return GestureDetector(
+      behavior: HitTestBehavior.translucent,
       onTap: child == null ? null : () => _onNodeTap(child!),
       child: CustomPaint(
         painter: _DashedBorderPainter(
@@ -1818,9 +1824,14 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
             return InteractiveViewer(
               transformationController: _transform,
               constrained: false,
-              boundaryMargin: const EdgeInsets.all(200),
-              minScale: 0.2,
-              maxScale: 2.5,
+              panEnabled: true,
+              scaleEnabled: true,
+              // Запас по краям: без него InteractiveViewer после жеста
+              // «прищёлкивает» масштаб обратно и кажется, что зум не работает.
+              boundaryMargin: const EdgeInsets.all(600),
+              minScale: 0.3,
+              maxScale: 3.0,
+              clipBehavior: Clip.none,
               onInteractionStart: (_) =>
                   _lastTransformAt = DateTime.now(),
               onInteractionUpdate: (_) =>
@@ -1831,14 +1842,18 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
             height: layout.height,
             child: Stack(
               children: [
+                // Линии не должны перехватывать жесты: иначе второй палец
+                // попадает в CustomPaint, а не в InteractiveViewer.
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: _TreePainter(
-                      positions: layout.positions,
-                      links: layout.links,
-                      buses: layout.buses,
-                      nodeWidth: _nodeWidth,
-                      nodeHeight: _nodeHeight,
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _TreePainter(
+                        positions: layout.positions,
+                        links: layout.links,
+                        buses: layout.buses,
+                        nodeWidth: _nodeWidth,
+                        nodeHeight: _nodeHeight,
+                      ),
                     ),
                   ),
                 ),
