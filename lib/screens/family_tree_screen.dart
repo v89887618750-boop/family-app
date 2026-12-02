@@ -80,6 +80,8 @@ class _TreeLayout {
     required this.width,
     required this.height,
     required this.siblings,
+    required this.partners,
+    required this.children,
   });
 
   final List<_TreePerson> persons;
@@ -90,6 +92,12 @@ class _TreeLayout {
 
   /// Братья и сёстры по общим родителям — для карточки человека.
   final Map<int, List<String>> siblings;
+
+  /// Партнёры человека с пометкой о типе союза.
+  final Map<int, List<String>> partners;
+
+  /// Дети человека по всем его союзам.
+  final Map<int, List<String>> children;
 }
 
 class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
@@ -114,6 +122,20 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
 
   /// Размер видимой области: нужен, чтобы центрировать дерево на найденном.
   Size? _viewport;
+
+  /// Когда холст в последний раз двигали или масштабировали.
+  /// После жеста короткие тапы по узлам игнорируются — иначе зум
+  /// открывает карточку человека, на который никто не нажимал.
+  DateTime? _lastTransformAt;
+
+  void _onNodeTap(_TreePerson person) {
+    final last = _lastTransformAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(milliseconds: 250)) {
+      return;
+    }
+    _showPersonSheet(person);
+  }
 
   @override
   void initState() {
@@ -322,6 +344,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         width: 0,
         height: 0,
         siblings: <int, List<String>>{},
+        partners: <int, List<String>>{},
+        children: <int, List<String>>{},
       );
     }
 
@@ -583,6 +607,42 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       }
     }
 
+    // Партнёры и дети — для карточки человека: так видны множественные браки.
+    final partnersMap = <int, List<String>>{};
+    final childrenMap = <int, List<String>>{};
+    for (final row in familyRows) {
+      final familyId = row['id'] as int?;
+      if (familyId == null) continue;
+
+      final aId = row['partner_a_id'] as int?;
+      final bId = row['partner_b_id'] as int?;
+      final divorced = (row['type'] as String?) == 'divorced';
+
+      String nameOf(int? id) => (byId[id]?.fullName ?? '').trim();
+
+      if (aId != null && bId != null) {
+        final aName = nameOf(aId);
+        final bName = nameOf(bId);
+        if (aName.isNotEmpty && bName.isNotEmpty) {
+          partnersMap
+              .putIfAbsent(aId, () => <String>[])
+              .add(divorced ? '$bName (бывш.)' : bName);
+          partnersMap
+              .putIfAbsent(bId, () => <String>[])
+              .add(divorced ? '$aName (бывш.)' : aName);
+        }
+      }
+
+      for (final childId in childrenByFamily[familyId] ?? const <int>[]) {
+        final childName = nameOf(childId);
+        if (childName.isEmpty) continue;
+        for (final parentId in <int?>[aId, bId]) {
+          if (parentId == null) continue;
+          childrenMap.putIfAbsent(parentId, () => <String>[]).add(childName);
+        }
+      }
+    }
+
     return _TreeLayout(
       persons: persons,
       links: links,
@@ -590,6 +650,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       width: width,
       height: height,
       siblings: siblings,
+      partners: partnersMap,
+      children: childrenMap,
     );
   }
 
@@ -599,6 +661,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final nextBirthday = nextBirthdayText(person.birthDate);
     final memorial = lifespanText(person.birthDate, person.deathDate);
     final siblings = _layout?.siblings[person.id] ?? const <String>[];
+    final partners = _layout?.partners[person.id] ?? const <String>[];
+    final children = _layout?.children[person.id] ?? const <String>[];
 
     showModalBottomSheet(
       context: context,
@@ -650,6 +714,22 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Братья и сёстры: ${siblings.join(', ')}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
+              if (partners.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Супруги: ${partners.join(', ')}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
+              if (children.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Дети: ${children.join(', ')}',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 13),
                 ),
@@ -1065,11 +1145,16 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final deathYear = parseFlexibleDate(person.deathDate)?.year;
 
     return GestureDetector(
-      onTap: () => _showPersonSheet(person),
+      onTap: () => _onNodeTap(person),
       child: Card(
         clipBehavior: Clip.antiAlias,
         elevation: deceased ? 0 : 2,
-        color: deceased ? Colors.grey.shade200 : null,
+        // В тёмной теме светло-серая карточка ушедшего выглядела белым пятном.
+        color: deceased
+            ? (Theme.of(context).brightness == Brightness.dark
+                ? Colors.grey.shade800
+                : Colors.grey.shade200)
+            : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: deceased
@@ -1281,6 +1366,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               boundaryMargin: const EdgeInsets.all(200),
               minScale: 0.2,
               maxScale: 2.5,
+              onInteractionStart: (_) =>
+                  _lastTransformAt = DateTime.now(),
+              onInteractionUpdate: (_) =>
+                  _lastTransformAt = DateTime.now(),
+              onInteractionEnd: (_) => _lastTransformAt = DateTime.now(),
               child: SizedBox(
             width: layout.width,
             height: layout.height,
