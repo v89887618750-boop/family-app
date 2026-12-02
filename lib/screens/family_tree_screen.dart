@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
+import 'family_screen.dart';
 import '../tree/tidy_layout.dart';
 import '../tree/virtual_nodes.dart';
 import '../utils/app_settings.dart';
@@ -2124,7 +2125,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
             ),
             ListTile(
               leading: const Icon(Icons.edit),
-              title: const Text('Открыть профиль'),
+              title: const Text('Редактировать профиль'),
               onTap: () => Navigator.of(sheetContext).pop('edit'),
             ),
           ],
@@ -2134,7 +2135,14 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
 
     if (!mounted || choice == null) return;
     if (choice == 'edit') {
-      _onNodeTap(person);
+      // Ведём в редактор профиля, а не в карточку просмотра: оттуда
+      // можно исправить дату рождения или указать дату смерти.
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FamilyScreen(openMemberId: person.id),
+        ),
+      );
       return;
     }
 
@@ -2765,6 +2773,8 @@ class _TreePainter extends CustomPainter {
         oldDelegate.buses != buses;
   }
 }
+
+
 
 
 

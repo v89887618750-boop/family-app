@@ -18,7 +18,11 @@ import '../utils/dedupe.dart';
 /// «Моя семья»: карточки членов семьи, дата рождения и автоматический
 /// расчёт возраста (лет / месяцев / дней).
 class FamilyScreen extends StatefulWidget {
-  const FamilyScreen({super.key});
+  const FamilyScreen({super.key, this.openMemberId});
+
+  /// Если задан, после загрузки сразу открывается редактор этого человека.
+  /// Нужно, чтобы из древа попадать в редактирование, а не в просмотр.
+  final int? openMemberId;
 
   @override
   State<FamilyScreen> createState() => _FamilyScreenState();
@@ -26,6 +30,10 @@ class FamilyScreen extends StatefulWidget {
 
 class _FamilyScreenState extends State<FamilyScreen> {
   List<Map<String, dynamic>> _members = [];
+
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+  bool _openedInitialEdit = false;
 
   /// Кем является владелец телефона — хранится только на устройстве и
   /// не синхронизируется. Раньше это писали в поле relation как «Я»,
@@ -111,6 +119,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     AppEvents.dataVersion.removeListener(_onDataChanged);
     super.dispose();
   }
@@ -133,6 +142,31 @@ class _FamilyScreenState extends State<FamilyScreen> {
       _members = maps;
       _myMemberSyncId = myId;
     });
+
+    // Пришли из древа с просьбой открыть редактирование — открываем один раз.
+    final openId = widget.openMemberId;
+    if (openId != null && !_openedInitialEdit) {
+      _openedInitialEdit = true;
+      Map<String, dynamic>? target;
+      for (final member in _members) {
+        if (member['id'] == openId) {
+          target = member;
+          break;
+        }
+      }
+      if (target != null) await _showAddEditDialog(member: target);
+    }
+  }
+
+  /// Люди, подходящие под строку поиска (имя или родство).
+  List<Map<String, dynamic>> get _visibleMembers {
+    if (_query.isEmpty) return _members;
+    final needle = _query.toLowerCase();
+    return _members.where((member) {
+      final name = (member['name'] as String? ?? '').toLowerCase();
+      final relation = (member['relation'] as String? ?? '').toLowerCase();
+      return name.contains(needle) || relation.contains(needle);
+    }).toList();
   }
 
   // ---------------------------------------------------------------------------
@@ -1742,28 +1776,66 @@ class _FamilyScreenState extends State<FamilyScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: _members.isEmpty
-          ? const Center(
-              child: Text(
-                'В семье пока никого нет. Добавьте первого!',
-                textAlign: TextAlign.center,
-              ),
-            )
-          : RefreshIndicator(
-              onRefresh: _loadMembers,
-              child: GridView.builder(
-                padding: const EdgeInsets.all(16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: 0.7,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Поиск по имени или родству',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
                 ),
-                itemCount: _members.length,
-                itemBuilder: (context, index) =>
-                    _buildMemberCard(_members[index]),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
               ),
+              onChanged: (value) => setState(() => _query = value.trim()),
             ),
+          ),
+          Expanded(
+            child: _members.isEmpty
+                ? const Center(
+                    child: Text(
+                      'В семье пока никого нет. Добавьте первого!',
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                : _visibleMembers.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'Никого не найдено',
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _loadMembers,
+                        child: GridView.builder(
+                          padding: const EdgeInsets.all(16),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 16,
+                            mainAxisSpacing: 16,
+                            childAspectRatio: 0.7,
+                          ),
+                          itemCount: _visibleMembers.length,
+                          itemBuilder: (context, index) =>
+                              _buildMemberCard(_visibleMembers[index]),
+                        ),
+                      ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showAddEditDialog(),
         child: const Icon(Icons.person_add),
@@ -1771,4 +1843,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
   }
 }
+
+
+
+
 
