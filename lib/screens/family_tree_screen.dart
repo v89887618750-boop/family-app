@@ -271,12 +271,19 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       ORDER BY fm.id ASC
     ''');
     final relationRows = await db.query('relations');
+    final familyRows = await db.query('families');
+    final childRows = await db.query('family_children');
     final myId = await AppSettings.myMemberSyncId();
 
     if (!mounted) return;
     setState(() {
       _mySyncId = myId;
-      _layout = _buildLayout(memberRows, relationRows);
+      _layout = _buildLayout(
+        memberRows,
+        relationRows,
+        familyRows,
+        childRows,
+      );
       _loading = false;
     });
   }
@@ -284,6 +291,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   _TreeLayout _buildLayout(
     List<Map<String, dynamic>> memberRows,
     List<Map<String, dynamic>> relationRows,
+    List<Map<String, dynamic>> familyRows,
+    List<Map<String, dynamic>> childRows,
   ) {
     final persons = <_TreePerson>[];
     final byId = <int, _TreePerson>{};
@@ -320,6 +329,48 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final parentsOf = <int, List<int>>{};
     final spouseOf = <int, List<int>>{};
 
+    // Родители и супруги теперь берутся из союзов: ребёнок принадлежит
+    // семье, а не отдельному родителю (идея из Gramps, код наш).
+    final childrenByFamily = <int, List<int>>{};
+    for (final row in childRows) {
+      final familyId = row['family_id'] as int?;
+      final childId = row['child_id'] as int?;
+      if (familyId == null || childId == null) continue;
+      if (!byId.containsKey(childId)) continue;
+      childrenByFamily.putIfAbsent(familyId, () => <int>[]).add(childId);
+    }
+
+    for (final row in familyRows) {
+      final familyId = row['id'] as int?;
+      if (familyId == null) continue;
+
+      final aId = row['partner_a_id'] as int?;
+      final bId = row['partner_b_id'] as int?;
+      final type = (row['type'] as String?) ?? 'married';
+      final isDivorced = type == 'divorced';
+
+      if (aId != null && bId != null &&
+          byId.containsKey(aId) && byId.containsKey(bId)) {
+        links.add(_TreeLink(
+          fromId: aId,
+          toId: bId,
+          type: isDivorced ? 'ex_spouse' : 'spouse',
+        ));
+        spouseOf.putIfAbsent(aId, () => <int>[]).add(bId);
+        spouseOf.putIfAbsent(bId, () => <int>[]).add(aId);
+      }
+
+      for (final childId in childrenByFamily[familyId] ?? const <int>[]) {
+        for (final parentId in <int?>[aId, bId]) {
+          if (parentId == null || !byId.containsKey(parentId)) continue;
+          if (parentId == childId) continue;
+          links.add(_TreeLink(fromId: parentId, toId: childId, type: 'parent'));
+          parentsOf.putIfAbsent(childId, () => <int>[]).add(parentId);
+        }
+      }
+    }
+
+    // Крёстные остаются в старой таблице: к союзам они не относятся.
     for (final row in relationRows) {
       final aId = row['a_id'] as int?;
       final bId = row['b_id'] as int?;
@@ -327,17 +378,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       if (aId == null || bId == null || type == null) continue;
       if (!byId.containsKey(aId) || !byId.containsKey(bId)) continue;
 
-      links.add(_TreeLink(fromId: aId, toId: bId, type: type));
-
-      if (type == 'father' || type == 'mother') {
-        parentsOf.putIfAbsent(bId, () => <int>[]).add(aId);
-      } else if (type == 'godfather' || type == 'godmother') {
+      if (type == 'godfather' || type == 'godmother') {
+        links.add(_TreeLink(fromId: aId, toId: bId, type: type));
         // Крёстные на схеме стоят на поколение выше ребёнка,
         // как и родители — иначе линия ушла бы вбок через все ряды.
         parentsOf.putIfAbsent(bId, () => <int>[]).add(aId);
-      } else if (type == 'spouse' || type == 'ex_spouse') {
-        spouseOf.putIfAbsent(aId, () => <int>[]).add(bId);
-        spouseOf.putIfAbsent(bId, () => <int>[]).add(aId);
       }
     }
 

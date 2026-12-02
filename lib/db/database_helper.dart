@@ -489,20 +489,22 @@ class DatabaseHelper {
 
     final children = <int>{...fatherOf.keys, ...motherOf.keys};
     final byParents = <String, List<int>>{};
+    // Порядок «отец, мать» запоминаем отдельно: ключ пары отсортирован
+    // по id, а в интерфейсе партнёры должны стоять по смыслу.
+    final parentOrder = <String, ({int? father, int? mother})>{};
     for (final child in children) {
-      byParents.putIfAbsent(pairKey(fatherOf[child], motherOf[child]), () => <int>[])
-          .add(child);
+      final key = pairKey(fatherOf[child], motherOf[child]);
+      parentOrder[key] = (
+        father: fatherOf[child],
+        mother: motherOf[child],
+      );
+      byParents.putIfAbsent(key, () => <int>[]).add(child);
     }
 
     for (final entry in byParents.entries) {
-      final parts = entry.key.split('|');
-      final a = int.tryParse(parts[0]) ?? 0;
-      final b = int.tryParse(parts[1]) ?? 0;
+      final pair = parentOrder[entry.key];
 
-      final familyId = await ensureFamily(
-        a == 0 ? null : a,
-        b == 0 ? null : b,
-      );
+      final familyId = await ensureFamily(pair?.father, pair?.mother);
 
       for (final child in entry.value) {
         final duplicate = await db.query(

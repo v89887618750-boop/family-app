@@ -1114,16 +1114,27 @@ class _FamilyScreenState extends State<FamilyScreen> {
 
     final db = await DatabaseHelper.instance.database;
 
-    final parents = await db.query(
-      'relations',
-      where: "b_id = ? AND (type = 'father' OR type = 'mother')",
-      whereArgs: [memberId],
+    // Родители: семья, в которой человек записан ребёнком.
+    final links = await db.query(
+      'family_children',
+      where: 'child_id = ?',
+      whereArgs: <Object?>[memberId],
+      limit: 1,
     );
-    for (final row in parents) {
-      final type = row['type'] as String?;
-      final parentId = row['a_id'] as int?;
-      if (type == 'father') result['father'] = parentId;
-      if (type == 'mother') result['mother'] = parentId;
+    if (links.isNotEmpty) {
+      final familyId = links.first['family_id'] as int?;
+      final family = familyId == null
+          ? const <Map<String, Object?>>[]
+          : await db.query(
+              'families',
+              where: 'id = ?',
+              whereArgs: <Object?>[familyId],
+              limit: 1,
+            );
+      if (family.isNotEmpty) {
+        result['father'] = family.first['partner_a_id'] as int?;
+        result['mother'] = family.first['partner_b_id'] as int?;
+      }
     }
 
     final godparents = await db.query(
@@ -1138,18 +1149,21 @@ class _FamilyScreenState extends State<FamilyScreen> {
       if (type == 'godmother') result['godmother'] = godId;
     }
 
-    final spouses = await db.query(
-      'relations',
-      where: "(a_id = ? OR b_id = ?) AND (type = 'spouse' OR type = 'ex_spouse')",
-      whereArgs: [memberId, memberId],
+    final unions = await db.query(
+      'families',
+      where: 'partner_a_id = ? OR partner_b_id = ?',
+      whereArgs: <Object?>[memberId, memberId],
     );
-    for (final row in spouses) {
-      final type = row['type'] as String?;
-      final aId = row['a_id'] as int?;
-      final bId = row['b_id'] as int?;
+    for (final union in unions) {
+      final aId = union['partner_a_id'] as int?;
+      final bId = union['partner_b_id'] as int?;
       final other = aId == memberId ? bId : aId;
-      if (type == 'spouse') result['spouse'] = other;
-      if (type == 'ex_spouse') result['ex_spouse'] = other;
+      if (other == null) continue;
+      if ((union['type'] as String?) == 'divorced') {
+        result['ex_spouse'] ??= other;
+      } else {
+        result['spouse'] ??= other;
+      }
     }
 
     return result;
@@ -1167,42 +1181,17 @@ class _FamilyScreenState extends State<FamilyScreen> {
   }) async {
     final db = await DatabaseHelper.instance.database;
 
+    // Родители и партнёры живут в союзах; в relations остаются крёстные.
     await SyncDb.deleteWhere(
       db,
       'relations',
-      where: "(b_id = ? AND (type IN ('father', 'mother', 'godfather', 'godmother'))) OR "
-          "(type IN ('spouse', 'ex_spouse') AND (a_id = ? OR b_id = ?))",
-      whereArgs: [memberId, memberId, memberId],
+      where: "b_id = ? AND type IN ('godfather', 'godmother')",
+      whereArgs: <Object?>[memberId],
     );
 
-    if (fatherId != null) {
-      await db.insert('relations', {
-        'a_id': fatherId,
-        'b_id': memberId,
-        'type': 'father',
-      });
-    }
-    if (motherId != null) {
-      await db.insert('relations', {
-        'a_id': motherId,
-        'b_id': memberId,
-        'type': 'mother',
-      });
-    }
-    if (spouseId != null) {
-      await db.insert('relations', {
-        'a_id': memberId,
-        'b_id': spouseId,
-        'type': 'spouse',
-      });
-    }
-    if (exSpouseId != null) {
-      await db.insert('relations', {
-        'a_id': memberId,
-        'b_id': exSpouseId,
-        'type': 'ex_spouse',
-      });
-    }
+    await _saveParents(db, memberId, fatherId, motherId);
+    await _savePartner(db, memberId, spouseId, 'married');
+    await _savePartner(db, memberId, exSpouseId, 'divorced');
     if (godfatherId != null) {
       await db.insert('relations', {
         'a_id': godfatherId,
@@ -1219,6 +1208,110 @@ class _FamilyScreenState extends State<FamilyScreen> {
     }
   }
 
+  /// Привязка к родителям: человек — ребёнок ровно одной семьи.
+  Future<void> _saveParents(
+    Database db,
+    int memberId,
+    int? fatherId,
+    int? motherId,
+  ) async {
+    final links = await db.query(
+      'family_children',
+      where: 'child_id = ?',
+      whereArgs: <Object?>[memberId],
+    );
+
+    if (fatherId == null && motherId == null) {
+      for (final link in links) {
+        await SyncDb.deleteRow(db, 'family_children', link['id']);
+      }
+      return;
+    }
+
+    final familyId = await _ensureUnion(db, fatherId, motherId);
+    if (links.isEmpty) {
+      await db.insert('family_children', <String, dynamic>{
+        'family_id': familyId,
+        'child_id': memberId,
+        'relation_type': 'birth',
+      });
+      return;
+    }
+
+    await db.update(
+      'family_children',
+      <String, dynamic>{'family_id': familyId},
+      where: 'id = ?',
+      whereArgs: <Object?>[links.first['id']],
+    );
+    for (final link in links.skip(1)) {
+      await SyncDb.deleteRow(db, 'family_children', link['id']);
+    }
+  }
+
+  /// Партнёр нужного типа: один союз «в браке» и один «в разводе».
+  Future<void> _savePartner(
+    Database db,
+    int memberId,
+    int? partnerId,
+    String type,
+  ) async {
+    final rows = await db.query(
+      'families',
+      where: '(partner_a_id = ? OR partner_b_id = ?) AND type = ?',
+      whereArgs: <Object?>[memberId, memberId, type],
+      limit: 1,
+    );
+
+    if (partnerId == null) {
+      if (rows.isEmpty) return;
+      // Союз не удаляем: в нём могут быть дети.
+      await db.update(
+        'families',
+        <String, dynamic>{'partner_a_id': memberId, 'partner_b_id': null},
+        where: 'id = ?',
+        whereArgs: <Object?>[rows.first['id']],
+      );
+      return;
+    }
+
+    if (rows.isEmpty) {
+      await db.insert('families', <String, dynamic>{
+        'partner_a_id': memberId,
+        'partner_b_id': partnerId,
+        'type': type,
+      });
+      return;
+    }
+
+    await db.update(
+      'families',
+      <String, dynamic>{
+        'partner_a_id': memberId,
+        'partner_b_id': partnerId,
+      },
+      where: 'id = ?',
+      whereArgs: <Object?>[rows.first['id']],
+    );
+  }
+
+  /// Находит союз пары (в любом порядке) или создаёт новый.
+  Future<int> _ensureUnion(Database db, int? aId, int? bId) async {
+    final rows = await db.query('families');
+    for (final row in rows) {
+      final a = row['partner_a_id'] as int?;
+      final b = row['partner_b_id'] as int?;
+      if ((a == aId && b == bId) || (a == bId && b == aId)) {
+        return row['id'] as int;
+      }
+    }
+    return db.insert('families', <String, dynamic>{
+      'partner_a_id': aId,
+      'partner_b_id': bId,
+      'type': 'married',
+    });
+  }
+
   /// Проверяет, является ли [candidateId] потомком [ancestorId].
   /// Нужно, чтобы нельзя было сделать отцом собственного внука.
   Future<bool> _isDescendant(int candidateId, int ancestorId) async {
@@ -1229,21 +1322,31 @@ class _FamilyScreenState extends State<FamilyScreen> {
     var frontier = <int>[ancestorId];
 
     for (var depth = 0; depth < 30 && frontier.isNotEmpty; depth++) {
-      final placeholders = List.filled(frontier.length, '?').join(',');
-      final rows = await db.query(
-        'relations',
-        where:
-            "type IN ('father', 'mother') AND a_id IN ($placeholders)",
-        whereArgs: frontier,
-      );
-
       final next = <int>[];
-      for (final row in rows) {
-        final childId = row['b_id'] as int?;
-        if (childId == null) continue;
-        if (childId == candidateId) return true;
-        if (visited.add(childId)) next.add(childId);
+
+      for (final personId in frontier) {
+        // Потомки — дети всех союзов, где человек является партнёром.
+        final unions = await db.query(
+          'families',
+          where: 'partner_a_id = ? OR partner_b_id = ?',
+          whereArgs: <Object?>[personId, personId],
+        );
+
+        for (final union in unions) {
+          final children = await db.query(
+            'family_children',
+            where: 'family_id = ?',
+            whereArgs: <Object?>[union['id']],
+          );
+          for (final child in children) {
+            final childId = child['child_id'] as int?;
+            if (childId == null) continue;
+            if (childId == candidateId) return true;
+            if (visited.add(childId)) next.add(childId);
+          }
+        }
       }
+
       frontier = next;
     }
 
@@ -1264,12 +1367,6 @@ class _FamilyScreenState extends State<FamilyScreen> {
       if (id != null && name != null) names[id] = name;
     }
 
-    final rows = await db.query(
-      'relations',
-      where: 'a_id = ? OR b_id = ?',
-      whereArgs: [memberId, memberId],
-    );
-
     String? fatherName;
     String? motherName;
     String? spouseName;
@@ -1278,42 +1375,72 @@ class _FamilyScreenState extends State<FamilyScreen> {
     String? godmotherName;
     final children = <String>[];
 
-    for (final row in rows) {
-      final aId = row['a_id'] as int?;
-      final bId = row['b_id'] as int?;
-      final type = row['type'] as String?;
-      if (aId == null || bId == null || type == null) continue;
+    // Родители: семья, в которой человек записан ребёнком.
+    final links = await db.query(
+      'family_children',
+      where: 'child_id = ?',
+      whereArgs: <Object?>[memberId],
+      limit: 1,
+    );
+    if (links.isNotEmpty) {
+      final familyId = links.first['family_id'] as int?;
+      final family = familyId == null
+          ? const <Map<String, Object?>>[]
+          : await db.query(
+              'families',
+              where: 'id = ?',
+              whereArgs: <Object?>[familyId],
+              limit: 1,
+            );
+      if (family.isNotEmpty) {
+        fatherName = names[family.first['partner_a_id'] as int?];
+        motherName = names[family.first['partner_b_id'] as int?];
+      }
+    }
 
-      if (type == 'spouse' || type == 'ex_spouse') {
-        final otherId = aId == memberId ? bId : aId;
-        final name = names[otherId] ?? '';
-        if (name.isNotEmpty) {
-          if (type == 'spouse') {
-            spouseName = name;
-          } else {
-            exSpouseName = name;
-          }
-        }
-      } else if (type == 'godfather' || type == 'godmother') {
-        if (bId != memberId) continue;
-        final name = names[aId] ?? '';
-        if (name.isEmpty) continue;
-        if (type == 'godfather') {
-          godfatherName = name;
+    // Партнёры и дети — из союзов.
+    final unions = await db.query(
+      'families',
+      where: 'partner_a_id = ? OR partner_b_id = ?',
+      whereArgs: <Object?>[memberId, memberId],
+    );
+    for (final union in unions) {
+      final aId = union['partner_a_id'] as int?;
+      final bId = union['partner_b_id'] as int?;
+      final otherId = aId == memberId ? bId : aId;
+      final partnerName = otherId == null ? null : names[otherId];
+      if (partnerName != null && partnerName.isNotEmpty) {
+        if ((union['type'] as String?) == 'divorced') {
+          exSpouseName ??= partnerName;
         } else {
-          godmotherName = name;
+          spouseName ??= partnerName;
         }
-      } else if (bId == memberId) {
-        final name = names[aId] ?? '';
-        if (name.isEmpty) continue;
-        if (type == 'father') {
-          fatherName = name;
-        } else {
-          motherName = name;
-        }
-      } else if (aId == memberId) {
-        final name = names[bId] ?? '';
-        if (name.isNotEmpty) children.add(name);
+      }
+
+      final kids = await db.query(
+        'family_children',
+        where: 'family_id = ?',
+        whereArgs: <Object?>[union['id']],
+      );
+      for (final kid in kids) {
+        final childName = names[kid['child_id'] as int?];
+        if (childName != null && childName.isNotEmpty) children.add(childName);
+      }
+    }
+
+    // Крёстные остаются в старой таблице: к союзам они не относятся.
+    final godparents = await db.query(
+      'relations',
+      where: "b_id = ? AND (type = 'godfather' OR type = 'godmother')",
+      whereArgs: <Object?>[memberId],
+    );
+    for (final row in godparents) {
+      final name = names[row['a_id'] as int?];
+      if (name == null || name.isEmpty) continue;
+      if (row['type'] == 'godfather') {
+        godfatherName = name;
+      } else {
+        godmotherName = name;
       }
     }
 
