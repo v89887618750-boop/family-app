@@ -55,7 +55,7 @@ flutter test test/screens          # смоук экранов
 ## Технологии
 
 - Flutter `3.24.0`, Dart `>=3.3.0`
-- `sqflite` (SQLite, схема **20**), `path`
+- `sqflite` (SQLite, схема **21**), `path`
 - `flutter_local_notifications` + `timezone` — локальные напоминания
 - `http` — синхронизация с Supabase напрямую через REST/Auth
   (без `supabase_flutter`: он тянет нативный `app_links`, ломающий сборку)
@@ -64,6 +64,11 @@ flutter test test/screens          # смоук экранов
 - `path_provider`, `share_plus` — резервная копия файлом
 - `sqflite_common_ffi` (dev) — тесты на настоящем SQLite в памяти
 - `flutter_localizations` — русская локализация
+- Древо построено на модели «человек → союз → дети» (`families`,
+  `family_children`). Идеи структуры (ребёнок принадлежит семье, множественные
+  союзы) взяты из **Gramps** как идейного референса; его код, схема и тексты
+  не копировались (Gramps распространяется под GPLv2+). Разбор и таблица
+  маппинга — `docs/gramps-reference.md`
 
 ## Структура
 

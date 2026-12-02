@@ -128,10 +128,17 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   /// открывает карточку человека, на который никто не нажимал.
   DateTime? _lastTransformAt;
 
+  /// Кого выбрали для боковой панели (широкий экран).
+  int? _selectedId;
+
   void _onNodeTap(_TreePerson person) {
     final last = _lastTransformAt;
     if (last != null &&
         DateTime.now().difference(last) < const Duration(milliseconds: 250)) {
+      return;
+    }
+    if (MediaQuery.of(context).size.width >= 720) {
+      setState(() => _selectedId = person.id);
       return;
     }
     _showPersonSheet(person);
@@ -1336,6 +1343,124 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   }
 
   Widget _buildBody(_TreeLayout layout) {
+    final canvas = _buildCanvas(layout);
+
+    // На телефоне карточка человека открывается шторкой, а на широком экране
+    // показываем боковую панель: древо при этом остаётся на виду.
+    if (MediaQuery.of(context).size.width < 720) return canvas;
+
+    _TreePerson? selected;
+    for (final person in layout.persons) {
+      if (person.id == _selectedId) selected = person;
+    }
+
+    return Row(
+      children: [
+        Expanded(child: canvas),
+        const VerticalDivider(width: 1),
+        SizedBox(
+          width: 320,
+          child: selected == null
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Нажмите на человека, чтобы увидеть детали',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                )
+              : _buildSidePanel(selected, layout),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSidePanel(_TreePerson person, _TreeLayout layout) {
+    final birthDate = parseFlexibleDate(person.birthDate);
+    final age = ageText(person.birthDate);
+    final memorial = lifespanText(person.birthDate, person.deathDate);
+    final partners = layout.partners[person.id] ?? const <String>[];
+    final children = layout.children[person.id] ?? const <String>[];
+    final siblings = layout.siblings[person.id] ?? const <String>[];
+
+    Widget row(String title, List<String> values) {
+      if (values.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+            Text(values.join(', '), style: const TextStyle(fontSize: 13)),
+          ],
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Center(
+          child: person.photoPath != null &&
+                  File(person.photoPath!).existsSync()
+              ? CircleAvatar(
+                  radius: 36,
+                  backgroundImage: FileImage(File(person.photoPath!)),
+                )
+              : CircleAvatar(
+                  radius: 36,
+                  backgroundColor: Colors.teal.shade100,
+                  child: Text(
+                    person.fullName.isEmpty
+                        ? '?'
+                        : person.fullName[0].toUpperCase(),
+                    style: const TextStyle(fontSize: 22, color: Colors.teal),
+                  ),
+                ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          person.fullName,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        if (person.relation.isNotEmpty)
+          Text(
+            person.relation,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.teal, fontSize: 12),
+          ),
+        const SizedBox(height: 12),
+        if (birthDate != null)
+          Text(
+            '🎂 ${formatShortDate(birthDate)}${age.isEmpty ? '' : ' • $age'}',
+            style: const TextStyle(fontSize: 13),
+          ),
+        if (memorial.isNotEmpty)
+          Text(
+            memorial,
+            style: const TextStyle(fontSize: 13, color: Colors.brown),
+          ),
+        const SizedBox(height: 12),
+        row('Супруги', partners),
+        row('Дети', children),
+        row('Братья и сёстры', siblings),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.open_in_full, size: 18),
+          label: const Text('Открыть полностью'),
+          onPressed: () => _showPersonSheet(person),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCanvas(_TreeLayout layout) {
     if (layout.persons.isEmpty) {
       return _buildHint(
         icon: Icons.family_restroom,
