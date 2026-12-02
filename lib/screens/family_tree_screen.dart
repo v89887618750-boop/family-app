@@ -270,6 +270,9 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
   /// Кого выбрали для боковой панели (широкий экран).
   int? _selectedId;
 
+  /// Показывать ли пустые ячейки (переключатель в настройках).
+  bool _showEmptyCells = true;
+
   /// Карточка, на которую сейчас нажали (пружинка).
   int? _pressedId;
 
@@ -447,6 +450,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
   Future<void> _loadTree() async {
     // После обновления данных дерево подгоняется под экран заново.
     _fitted = false;
+    _showEmptyCells = await AppSettings.showEmptyCells();
     if (!_loading) {
       setState(() => _loading = true);
     }
@@ -471,6 +475,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
         relationRows,
         familyRows,
         childRows,
+        includeVirtuals: _showEmptyCells,
       );
       _loading = false;
     });
@@ -483,8 +488,9 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     List<Map<String, dynamic>> memberRows,
     List<Map<String, dynamic>> relationRows,
     List<Map<String, dynamic>> familyRows,
-    List<Map<String, dynamic>> childRows,
-  ) {
+    List<Map<String, dynamic>> childRows, {
+    bool includeVirtuals = true,
+  }) {
     final persons = <_TreePerson>[];
     final byId = <int, _TreePerson>{};
 
@@ -862,10 +868,12 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     var height = _padding * 2 + maxGeneration * _rowHeight + _nodeHeight;
     // Пустые ячейки над верхним рядом: если они есть, всё дерево
     // опускается на ряд вниз, а ячейки занимают освободившееся место.
-    final virtuals = buildVirtualParents(
-      generations: generations,
-      parentsOf: parentsOf,
-    );
+    final virtuals = includeVirtuals
+        ? buildVirtualParents(
+            generations: generations,
+            parentsOf: parentsOf,
+          )
+        : const <VirtualParent>[];
     final virtualPositions = <String, Offset>{};
     if (virtuals.isNotEmpty) {
       for (final id in positions.keys.toList()) {
@@ -1676,6 +1684,148 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     );
   }
 
+  /// Форма добавления родителя прямо из пустой ячейки.
+  ///
+  /// Тип связи уже выбран, остаётся ввести имя. Человек пишется в базу,
+  /// дерево перестраивается, камера остаётся на новом узле, а над ним
+  /// сразу появляются подсказки для следующего колена.
+  Future<void> _openAddParent(VirtualParent virtual) async {
+    _TreePerson? child;
+    for (final person in _layout?.persons ?? const <_TreePerson>[]) {
+      if (person.id == virtual.childId) {
+        child = person;
+        break;
+      }
+    }
+    if (child == null) return;
+
+    final isFather = virtual.role == VirtualParentRole.father;
+    final controller = TextEditingController();
+    final childName = shortName(child.fullName);
+
+    final name = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              isFather ? 'Добавить отца' : 'Добавить мать',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Для $childName',
+              style: const TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Имя и фамилия',
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (value) =>
+                  Navigator.of(sheetContext).pop(value.trim()),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () =>
+                    Navigator.of(sheetContext).pop(controller.text.trim()),
+                child: const Text('Сохранить'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final trimmed = (name ?? '').trim();
+    if (trimmed.isEmpty) return;
+
+    final db = await DatabaseHelper.instance.database;
+    final newId = await db.insert('family_members', <String, dynamic>{
+      'name': trimmed,
+      'relation': isFather ? 'Отец' : 'Мать',
+    });
+
+    // Если у ребёнка уже есть союз с одним родителем — дополняем его,
+    // иначе создаём новый союз с единственным партнёром.
+    int? targetFamily;
+    final childLinks = await db.query(
+      'family_children',
+      where: 'child_id = ?',
+      whereArgs: <Object?>[virtual.childId],
+    );
+    for (final link in childLinks) {
+      final families = await db.query(
+        'families',
+        where: 'id = ?',
+        whereArgs: <Object?>[link['family_id']],
+        limit: 1,
+      );
+      if (families.isEmpty) continue;
+      final row = families.first;
+      if (row['partner_a_id'] == null || row['partner_b_id'] == null) {
+        targetFamily = row['id'] as int;
+        await db.update(
+          'families',
+          <String, dynamic>{
+            if (row['partner_a_id'] == null)
+              'partner_a_id': newId
+            else
+              'partner_b_id': newId,
+          },
+          where: 'id = ?',
+          whereArgs: <Object?>[row['id']],
+        );
+        break;
+      }
+    }
+
+    if (targetFamily == null) {
+      final familyId = await db.insert('families', <String, dynamic>{
+        'partner_a_id': newId,
+        'type': 'married',
+      });
+      await db.insert('family_children', <String, dynamic>{
+        'family_id': familyId,
+        'child_id': virtual.childId,
+        'relation_type': 'birth',
+        'relation_to_a': 'birth',
+        'relation_to_b': 'birth',
+      });
+    }
+
+    AppEvents.dataChanged();
+    await _loadTree();
+    if (!mounted) return;
+    _centerOn(newId);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Колено открыто! Продолжайте в том же духе.'),
+      ),
+    );
+  }
+
   /// Пустая ячейка: пунктирная карточка «Добавить отца/мать».
   ///
   /// Нажатие открывает карточку ребёнка — там уже есть кнопка «Родителя»,
@@ -1693,7 +1843,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onTap: child == null ? null : () => _onNodeTap(child!),
+      onTap: () => _openAddParent(virtual),
       child: CustomPaint(
         painter: _DashedBorderPainter(
           color: Colors.teal.withOpacity(0.55),
@@ -2297,4 +2447,6 @@ class _TreePainter extends CustomPainter {
         oldDelegate.buses != buses;
   }
 }
+
+
 

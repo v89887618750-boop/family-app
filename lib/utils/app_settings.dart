@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,6 +37,19 @@ class AppSettings {
 
   /// Город для погоды (координаты подставляются из геокодера).
   static const String _kWeatherCity = 'weather_city';
+  static const String _kTreeEmptyCells = 'tree_show_empty_cells';
+
+  /// Показывать ли пустые ячейки «Добавить отца/мать» в древе.
+  static Future<bool> showEmptyCells() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kTreeEmptyCells) ?? true;
+  }
+
+  static Future<void> setShowEmptyCells(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kTreeEmptyCells, value);
+  }
+
   static const String _kWeatherLat = 'weather_lat';
   static const String _kWeatherLon = 'weather_lon';
 
@@ -299,3 +312,4 @@ class AppSettings {
     return hour * 60 + minute;
   }
 }
+

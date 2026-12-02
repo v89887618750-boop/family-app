@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -45,6 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // Новые настройки
   bool _themeAuto = false;
+  bool _showEmptyCells = true;
   String _darkFrom = '20:00';
   String _darkTo = '07:00';
   bool _notificationsEnabled = true;
@@ -75,6 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadExtraSettings() async {
     final themeAuto = await AppSettings.themeAuto();
+    final showEmptyCells = await AppSettings.showEmptyCells();
     final darkFrom = await AppSettings.darkFrom();
     final darkTo = await AppSettings.darkTo();
     final notifications = await AppSettings.notificationsEnabled();
@@ -88,6 +90,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     setState(() {
       _themeAuto = themeAuto;
+      _showEmptyCells = showEmptyCells;
       _darkFrom = darkFrom;
       _darkTo = darkTo;
       _notificationsEnabled = notifications;
@@ -553,6 +556,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+          SwitchListTile(
+            title: const Text('Пустые ячейки в древе'),
+            subtitle: const Text(
+              'Подсказки «Добавить отца/мать» над верхним поколением',
+            ),
+            secondary: const Icon(Icons.account_tree),
+            value: _showEmptyCells,
+            onChanged: (value) async {
+              setState(() => _showEmptyCells = value);
+              await AppSettings.setShowEmptyCells(value);
+            },
+          ),
           const Divider(),
           SwitchListTile(
             title: const Text('Тёмная тема по расписанию'),
@@ -863,3 +878,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
+
