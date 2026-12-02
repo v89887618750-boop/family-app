@@ -23,7 +23,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 22;
+  static const int _dbVersion = 23;
   static const String _dbName = 'family_lists.db';
 
   /// РўР°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹Рµ СѓС‡Р°СЃС‚РІСѓСЋС‚ РІ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
@@ -365,13 +365,15 @@ class DatabaseHelper {
   /// Идея взята из Gramps (ребёнок принадлежит семье, а не родителю), но
   /// схема написана с нуля под мобильное приложение: без событий, мест
   /// и источников, даты союза — обычные поля.
-  Future<void> _createFamilyTables(Database db) async {
+  Future<void> _createFamilyTables(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS families (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         partner_a_id INTEGER,
         partner_b_id INTEGER,
-        type TEXT,
+        type TEXT CHECK (
+          type IS NULL OR type IN ('married', 'divorced', 'unknown')
+        ),
         start_date TEXT,
         end_date TEXT,
         sync_id TEXT,
@@ -379,7 +381,8 @@ class DatabaseHelper {
         FOREIGN KEY (partner_a_id) REFERENCES family_members (id)
           ON DELETE CASCADE,
         FOREIGN KEY (partner_b_id) REFERENCES family_members (id)
-          ON DELETE CASCADE
+          ON DELETE CASCADE,
+        CHECK (partner_a_id IS NOT NULL OR partner_b_id IS NOT NULL)
       )
     ''');
 
@@ -388,7 +391,18 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         family_id INTEGER NOT NULL,
         child_id INTEGER NOT NULL,
-        relation_type TEXT DEFAULT 'birth',
+        relation_type TEXT DEFAULT 'birth' CHECK (
+          relation_type IS NULL OR relation_type IN
+            ('birth', 'adopted', 'step', 'foster', 'unknown')
+        ),
+        relation_to_a TEXT CHECK (
+          relation_to_a IS NULL OR relation_to_a IN
+            ('birth', 'adopted', 'step', 'foster', 'unknown')
+        ),
+        relation_to_b TEXT CHECK (
+          relation_to_b IS NULL OR relation_to_b IN
+            ('birth', 'adopted', 'step', 'foster', 'unknown')
+        ),
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0,
         FOREIGN KEY (family_id) REFERENCES families (id) ON DELETE CASCADE,
@@ -525,6 +539,79 @@ class DatabaseHelper {
           'relation_type': 'birth',
         });
       }
+    }
+  }
+
+  /// v23: CHECK-констрейнты и асимметричное отношение ребёнка.
+  ///
+  /// В SQLite нельзя добавить CHECK к существующей таблице, поэтому таблицы
+  /// пересобираются: данные копируются, старые удаляются. Перед копированием
+  /// значения нормализуются, иначе CHECK отвергнет старые строки.
+  Future<void> _rebuildFamilyTables(Database db) async {
+    await db.execute(
+      "UPDATE families SET type = 'unknown' "
+      "WHERE type IS NULL OR type NOT IN ('married', 'divorced', 'unknown')",
+    );
+    await db.execute(
+      "UPDATE family_children SET relation_type = 'birth' "
+      "WHERE relation_type IS NULL OR relation_type NOT IN "
+      "('birth', 'adopted', 'step', 'foster', 'unknown')",
+    );
+
+    // Союз без партнёров нарушает инвариант: убираем его вместе с детьми.
+    await db.execute(
+      'DELETE FROM family_children WHERE family_id IN ('
+      'SELECT id FROM families '
+      'WHERE partner_a_id IS NULL AND partner_b_id IS NULL)',
+    );
+    await db.execute(
+      'DELETE FROM families WHERE partner_a_id IS NULL AND partner_b_id IS NULL',
+    );
+
+    // Индексы переживают переименование таблицы, поэтому освобождаем имена.
+    for (final index in <String>[
+      'ix_families_partner_a',
+      'ix_families_partner_b',
+      'ix_family_children_family',
+      'ix_family_children_child',
+    ]) {
+      await db.execute('DROP INDEX IF EXISTS $index');
+    }
+
+    await db.execute('PRAGMA foreign_keys = OFF');
+    try {
+      await db.transaction((txn) async {
+        await txn.execute(
+          'ALTER TABLE family_children RENAME TO family_children_old',
+        );
+        await txn.execute('ALTER TABLE families RENAME TO families_old');
+
+        await _createFamilyTables(txn);
+
+        await txn.execute('''
+          INSERT INTO families
+            (id, partner_a_id, partner_b_id, type, start_date, end_date,
+             sync_id, updated_at)
+          SELECT id, partner_a_id, partner_b_id, type, start_date, end_date,
+                 sync_id, updated_at
+          FROM families_old
+        ''');
+
+        // Старое отношение одно на связь — переносим его симметрично.
+        await txn.execute('''
+          INSERT INTO family_children
+            (id, family_id, child_id, relation_type, relation_to_a,
+             relation_to_b, sync_id, updated_at)
+          SELECT id, family_id, child_id, relation_type,
+                 relation_type, relation_type, sync_id, updated_at
+          FROM family_children_old
+        ''');
+
+        await txn.execute('DROP TABLE family_children_old');
+        await txn.execute('DROP TABLE families_old');
+      });
+    } finally {
+      await db.execute('PRAGMA foreign_keys = ON');
     }
   }
 
@@ -715,6 +802,11 @@ class DatabaseHelper {
         "UPDATE messages SET sync_state = 'synced' "
         "WHERE sync_state IS NULL OR sync_state = ''",
       );
+    }
+
+    if (oldVersion < 23) {
+      // CHECK-констрейнты и асимметричное отношение ребёнка (v23).
+      await _rebuildFamilyTables(db);
     }
 
     // 3. РџРѕРґРіРѕС‚РѕРІРєР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё (v16).
