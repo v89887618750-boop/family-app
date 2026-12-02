@@ -493,17 +493,58 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
       ));
     }
 
-    // Шины детей по союзам: familyId → дети с признаком «неродной».
-    final busDraft = <int, List<({int childId, bool step})>>{};
+    // Союзы одной и той же пары могут дублироваться (например, «женаты»
+    // и «разведены» после правки партнёра). Сводим их в один: иначе дерево
+    // рисует две шины и две линии, а в шторке супруг и дети повторяются.
+    final unions = <String, ({
+      int? a,
+      int? b,
+      bool divorced,
+      String start,
+      List<int> familyIds,
+    })>{};
 
     for (final row in familyRows) {
       final familyId = row['id'] as int?;
       if (familyId == null) continue;
 
-      final aId = row['partner_a_id'] as int?;
-      final bId = row['partner_b_id'] as int?;
-      final type = (row['type'] as String?) ?? 'married';
-      final isDivorced = type == 'divorced';
+      final a = row['partner_a_id'] as int?;
+      final b = row['partner_b_id'] as int?;
+      if (a == null && b == null) continue;
+
+      final key = (a == null || b == null)
+          ? 'one:${a ?? b}'
+          : 'pair:${a < b ? a : b}-${a < b ? b : a}';
+      final divorced = (row['type'] as String?) == 'divorced';
+      final start = ((row['start_date'] as String?) ?? '').trim();
+
+      final existing = unions[key];
+      if (existing == null) {
+        unions[key] = (
+          a: a,
+          b: b,
+          divorced: divorced,
+          start: start,
+          familyIds: <int>[familyId],
+        );
+      } else {
+        unions[key] = (
+          a: existing.a,
+          b: existing.b,
+          divorced: existing.divorced || divorced,
+          start: existing.start.isEmpty ? start : existing.start,
+          familyIds: <int>[...existing.familyIds, familyId],
+        );
+      }
+    }
+
+    // Шины детей: ключ союза → дети с признаком «неродной».
+    final busDraft = <String, List<({int childId, bool step})>>{};
+    final unionPartners = <String, ({int? a, int? b})>{};
+
+    for (final entry in unions.entries) {
+      final aId = entry.value.a;
+      final bId = entry.value.b;
 
       if (aId != null &&
           bId != null &&
@@ -512,18 +553,26 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
         links.add(_TreeLink(
           fromId: aId,
           toId: bId,
-          type: isDivorced ? 'ex_spouse' : 'spouse',
+          type: entry.value.divorced ? 'ex_spouse' : 'spouse',
         ));
         spouseOf.putIfAbsent(aId, () => <int>[]).add(bId);
         spouseOf.putIfAbsent(bId, () => <int>[]).add(aId);
+      }
+
+      // Дети союза: строки из всех продублированных family_id.
+      final kids = <int, ({int id, String relToA, String relToB})>{};
+      for (final familyId in entry.value.familyIds) {
+        for (final child in childrenByFamily[familyId] ??
+            const <({int id, String relToA, String relToB})>[]) {
+          kids[child.id] = child;
+        }
       }
 
       // Дети рисуются не отдельными линиями, а через шину союза:
       // у каждой семьи своя высота, иначе горизонтали разных семей
       // сливаются в одну общую линию.
       final busKids = <({int childId, bool step})>[];
-      for (final child in childrenByFamily[familyId] ??
-          const <({int id, String relToA, String relToB})>[]) {
+      for (final child in kids.values) {
         final relations = <String>[
           if (aId != null && aId != child.id) child.relToA,
           if (bId != null && bId != child.id) child.relToB,
@@ -542,7 +591,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
             relations.every((r) => r == 'step' || r == 'foster');
         busKids.add((childId: child.id, step: isStep));
       }
-      if (busKids.isNotEmpty) busDraft[familyId] = busKids;
+
+      if (busKids.isNotEmpty) {
+        busDraft[entry.key] = busKids;
+        unionPartners[entry.key] = (a: aId, b: bId);
+      }
     }
 
     // Крёстные остаются в старой таблице: к союзам они не относятся.
@@ -753,9 +806,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
       if (right > contentWidth) contentWidth = right;
     }
 
-    final width = _padding * 2 + contentWidth;
+    var width = _padding * 2 + contentWidth;
     var height = _padding * 2 + maxGeneration * _rowHeight + _nodeHeight;
-
     // Пустые ячейки над верхним рядом: если они есть, всё дерево
     // опускается на ряд вниз, а ячейки занимают освободившееся место.
     final virtuals = buildVirtualParents(
@@ -780,6 +832,22 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
           childPosition.dy - _rowHeight,
         );
       }
+
+      // Ячейки не должны вставать друг на друга: у пары супругов «мать
+      // одного» и «отец другого» иначе попадают в одну точку и текст двоится.
+      final ordered = virtualPositions.entries.toList()
+        ..sort((a, b) => a.value.dx.compareTo(b.value.dx));
+      var cursor = _padding / 2;
+      for (final entry in ordered) {
+        final x = math.max(entry.value.dx, cursor);
+        virtualPositions[entry.key] = Offset(x, entry.value.dy);
+        cursor = x + _nodeWidth + _gapX;
+      }
+
+      final rightmost = virtualPositions.values
+          .map((position) => position.dx + _nodeWidth)
+          .fold<double>(0, (a, b) => a > b ? a : b);
+      if (rightmost + _padding > width) width = rightmost + _padding;
     }
 
     // Братья и сёстры: люди, у которых есть общий родитель с этим человеком.
@@ -810,14 +878,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     final partnerEntries =
         <int, List<({String name, bool former, String start})>>{};
     final childrenMap = <int, List<String>>{};
-    for (final row in familyRows) {
-      final familyId = row['id'] as int?;
-      if (familyId == null) continue;
-
-      final aId = row['partner_a_id'] as int?;
-      final bId = row['partner_b_id'] as int?;
-      final divorced = (row['type'] as String?) == 'divorced';
-      final start = ((row['start_date'] as String?) ?? '').trim();
+    for (final entry in unions.entries) {
+      final aId = entry.value.a;
+      final bId = entry.value.b;
+      final divorced = entry.value.divorced;
+      final start = entry.value.start;
 
       String nameOf(int? id) => (byId[id]?.fullName ?? '').trim();
 
@@ -834,8 +899,15 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
         }
       }
 
-      for (final child in childrenByFamily[familyId] ??
-          const <({int id, String relToA, String relToB})>[]) {
+      final kids = <int, ({int id, String relToA, String relToB})>{};
+      for (final familyId in entry.value.familyIds) {
+        for (final child in childrenByFamily[familyId] ??
+            const <({int id, String relToA, String relToB})>[]) {
+          kids[child.id] = child;
+        }
+      }
+
+      for (final child in kids.values) {
         final childName = nameOf(child.id);
         if (childName.isEmpty) continue;
         for (final parentId in <int?>[aId, bId]) {
@@ -865,15 +937,14 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
 
     // Собираем шины: под каждой парой своя горизонталь на своей высоте.
     final drafts = <_FamilyBus>[];
-    for (final row in familyRows) {
-      final familyId = row['id'] as int?;
-      if (familyId == null) continue;
-      final kids = busDraft[familyId];
-      if (kids == null || kids.isEmpty) continue;
+    for (final entry in busDraft.entries) {
+      final kids = entry.value;
+      if (kids.isEmpty) continue;
 
+      final partners = unionPartners[entry.key];
       final partnerIds = <int>[
-        if (row['partner_a_id'] is int) row['partner_a_id'] as int,
-        if (row['partner_b_id'] is int) row['partner_b_id'] as int,
+        if (partners?.a != null) partners!.a!,
+        if (partners?.b != null) partners!.b!,
       ].where(byId.containsKey).toList();
       if (partnerIds.isEmpty) continue;
 
