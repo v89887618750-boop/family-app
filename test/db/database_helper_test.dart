@@ -132,7 +132,7 @@ void main() {
   group('схема и создание базы', () {
     test('открывается актуальная версия схемы', () async {
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 22);
+      expect(await db.getVersion(), 23);
     });
 
     test('базовые категории засеяны', () async {
@@ -279,7 +279,7 @@ void main() {
       DatabaseHelper.testPath = path;
 
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 22);
+      expect(await db.getVersion(), 23);
 
       // Колонки, которых не было в v5, появились.
       final columns = await db.rawQuery('PRAGMA table_info(tasks)');
@@ -309,7 +309,7 @@ void main() {
       DatabaseHelper.testPath = path;
 
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 22);
+      expect(await db.getVersion(), 23);
 
       final members = await db.query('family_members');
       final byName = <String, int>{
@@ -353,5 +353,79 @@ void main() {
       await DatabaseHelper.resetForTests();
       await dir.delete(recursive: true);
     });
+
+    test('повторная миграция не размножает союзы и детей', () async {
+      final dir = await Directory.systemTemp.createTemp('family_db_test');
+      final path = '${dir.path}/family_lists.db';
+      await _createV20Database(path);
+
+      DatabaseHelper.testPath = path;
+      var db = await DatabaseHelper.instance.database;
+
+      final familiesBefore = await db.query('families');
+      final linksBefore = await db.query('family_children');
+
+      // Имитируем повторный апдейт: ту же базу снова открывают как v20.
+      await db.execute('PRAGMA user_version = 20');
+      await DatabaseHelper.resetForTests();
+      DatabaseHelper.testFactory = databaseFactoryFfi;
+      DatabaseHelper.testPath = path;
+
+      db = await DatabaseHelper.instance.database;
+
+      final familiesAfter = await db.query('families');
+      final linksAfter = await db.query('family_children');
+
+      expect(familiesAfter.length, familiesBefore.length);
+      expect(linksAfter.length, linksBefore.length);
+      expect(
+        linksAfter.map((l) => '${l['family_id']}:${l['child_id']}').toSet().length,
+        linksAfter.length,
+        reason: 'нет дублей связей',
+      );
+
+      await DatabaseHelper.resetForTests();
+      await dir.delete(recursive: true);
+    });
+
+    test('CHECK не пропускает мусорные значения и пустой союз', () async {
+      final db = await DatabaseHelper.instance.database;
+      final aId = await db.insert('family_members', <String, dynamic>{
+        'name': 'A',
+      });
+      final bId = await db.insert('family_members', <String, dynamic>{
+        'name': 'B',
+      });
+
+      await expectLater(
+        db.insert('families', <String, dynamic>{
+          'partner_a_id': aId,
+          'partner_b_id': bId,
+          'type': 'любовь',
+        }),
+        throwsA(isA<DatabaseException>()),
+      );
+
+      await expectLater(
+        db.insert('families', <String, dynamic>{'type': 'married'}),
+        throwsA(isA<DatabaseException>()),
+        reason: 'союз без партнёров запрещён',
+      );
+
+      final familyId = await db.insert('families', <String, dynamic>{
+        'partner_a_id': aId,
+        'type': 'married',
+      });
+
+      await expectLater(
+        db.insert('family_children', <String, dynamic>{
+          'family_id': familyId,
+          'child_id': bId,
+          'relation_type': 'чужой',
+        }),
+        throwsA(isA<DatabaseException>()),
+      );
+    });
   });
 }
+
