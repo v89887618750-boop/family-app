@@ -229,9 +229,15 @@ String? genderOfRelation(String? relation) {
   return null;
 }
 
-/// Короткая подпись для выпадающих списков: «Анна (Жена)».
+/// Подпись для выпадающих списков: полное ФИО и родство.
+///
+/// Раньше здесь стояло короткое имя, и в списке было «Владимир (Отец)».
+/// Теперь видно всё ФИО, а пустое родство не оставляет пустых скобок
+/// вроде «Владимир ()».
 String memberLabel(String? fullName, String relation) {
-  final name = shortName(fullName);
-  if (name.isEmpty) return relation;
-  return '$name ($relation)';
+  final name = (fullName ?? '').trim();
+  final kind = relation.trim();
+  if (name.isEmpty) return kind;
+  if (kind.isEmpty) return name;
+  return '$name ($kind)';
 }

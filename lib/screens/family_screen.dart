@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -656,6 +656,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       labelText: 'Отец',
                       border: border,
                     ),
+                    isExpanded: true,
                     items: [
                       const DropdownMenuItem<int>(
                         value: 0,
@@ -669,6 +670,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
                               candidate['name'] as String?,
                               candidate['relation'] as String? ?? '',
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
                           ),
                         ),
                       ),
@@ -683,6 +687,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       labelText: 'Мать',
                       border: border,
                     ),
+                    isExpanded: true,
                     items: [
                       const DropdownMenuItem<int>(
                         value: 0,
@@ -696,6 +701,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
                               candidate['name'] as String?,
                               candidate['relation'] as String? ?? '',
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
                           ),
                         ),
                       ),
@@ -710,6 +718,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       labelText: 'Супруг(а)',
                       border: border,
                     ),
+                    isExpanded: true,
                     items: [
                       const DropdownMenuItem<int>(
                         value: 0,
@@ -723,6 +732,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
                               candidate['name'] as String?,
                               candidate['relation'] as String? ?? '',
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
                           ),
                         ),
                       ),
@@ -739,6 +751,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       labelText: 'Бывший супруг(а)',
                       border: border,
                     ),
+                    isExpanded: true,
                     items: [
                       const DropdownMenuItem<int>(
                         value: 0,
@@ -752,6 +765,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
                               candidate['name'] as String?,
                               candidate['relation'] as String? ?? '',
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
                           ),
                         ),
                       ),
@@ -766,6 +782,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       labelText: 'Крёстный отец',
                       border: border,
                     ),
+                    isExpanded: true,
                     items: [
                       const DropdownMenuItem<int>(
                         value: 0,
@@ -779,6 +796,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
                               candidate['name'] as String?,
                               candidate['relation'] as String? ?? '',
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
                           ),
                         ),
                       ),
@@ -793,6 +813,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       labelText: 'Крёстная мать',
                       border: border,
                     ),
+                    isExpanded: true,
                     items: [
                       const DropdownMenuItem<int>(
                         value: 0,
@@ -806,6 +827,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
                               candidate['name'] as String?,
                               candidate['relation'] as String? ?? '',
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
                           ),
                         ),
                       ),
@@ -1747,3 +1771,4 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
   }
 }
+
