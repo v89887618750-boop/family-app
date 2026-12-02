@@ -145,6 +145,58 @@ class _TreeLayout {
   final Map<String, Offset> virtualPositions;
 }
 
+/// Образец линии в легенде: сплошной или пунктирный.
+///
+/// Пунктир нужен там, где и на холсте связь пунктирная: бывшие супруги
+/// и крёстные. Иначе легенда обещает одно, а дерево рисует другое.
+class _LegendLine extends StatelessWidget {
+  const _LegendLine({required this.color, this.dashed = false});
+
+  final Color color;
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 14,
+      height: 2,
+      child: dashed
+          ? CustomPaint(painter: _DashedLineSample(color))
+          : ColoredBox(color: color),
+    );
+  }
+}
+
+class _DashedLineSample extends CustomPainter {
+  _DashedLineSample(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+
+    const dash = 3.0;
+    const gap = 2.0;
+    var x = 0.0;
+    while (x < size.width) {
+      final end = (x + dash) > size.width ? size.width : x + dash;
+      canvas.drawLine(
+        Offset(x, size.height / 2),
+        Offset(end, size.height / 2),
+        paint,
+      );
+      x = end + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedLineSample oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 /// Пунктирная рамка пустой ячейки.
 class _DashedBorderPainter extends CustomPainter {
   _DashedBorderPainter({required this.color});
@@ -1758,14 +1810,12 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: 14,
-                  height: 2,
-                  child: ColoredBox(color: Color(0xFFF8BBD0)),
+                const _LegendLine(
+                  color: Color(0xFFF8BBD0),
+                  dashed: true,
                 ),
                 SizedBox(width: 6),
-                Text('бывший(ая) супруг(а)', style: TextStyle(fontSize: 11)),
-              ],
+                Text('бывший(ая) супруг(а)', style: TextStyle(fontSize: 11)),              ],
             ),
             SizedBox(height: 4),
             Row(
@@ -1784,10 +1834,9 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: 14,
-                  height: 2,
-                  child: ColoredBox(color: Color(0xFF9575CD)),
+                const _LegendLine(
+                  color: Color(0xFF9575CD),
+                  dashed: true,
                 ),
                 SizedBox(width: 6),
                 Text('крёстный(ая)', style: TextStyle(fontSize: 11)),
