@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
+import '../tree/tidy_layout.dart';
 import '../tree/virtual_nodes.dart';
 import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
@@ -676,29 +677,83 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
       }
     }
 
-    var maxRowLength = 0;
-    for (final row in byGeneration.values) {
-      if (row.length > maxRowLength) maxRowLength = row.length;
+    // --- Блоки (одиночка или пара) и иерархическая укладка ---
+    //
+    // Блок супругов встаёт по центру над блоком своих детей, а не просто
+    // «следующим по порядку»: так линии не тянутся через полдерева.
+    final unitOf = <int, int>{};
+    final unitMembers = <int, List<int>>{};
+    var nextUnit = 0;
+
+    for (final generation in generationKeys) {
+      int? currentUnit;
+      int? currentRoot;
+      for (final person in byGeneration[generation]!) {
+        final root = findRoot(person.id);
+        if (currentUnit == null || root != currentRoot) {
+          currentUnit = nextUnit++;
+          currentRoot = root;
+        }
+        unitOf[person.id] = currentUnit;
+        unitMembers.putIfAbsent(currentUnit, () => <int>[]).add(person.id);
+      }
     }
+
+    final unitChildren = <int, Set<int>>{};
+    for (final entry in parentsOf.entries) {
+      final childUnit = unitOf[entry.key];
+      if (childUnit == null) continue;
+      for (final parentId in entry.value) {
+        final parentUnit = unitOf[parentId];
+        if (parentUnit == null || parentUnit == childUnit) continue;
+        unitChildren.putIfAbsent(parentUnit, () => <int>{}).add(childUnit);
+      }
+    }
+
+    final unitGeneration = <int, int>{};
+    final tidyNodes = <TidyNode>[];
+    for (final entry in unitMembers.entries) {
+      final first = byId[entry.value.first];
+      if (first == null) continue;
+      unitGeneration[entry.key] = first.generation;
+      tidyNodes.add(TidyNode(
+        id: entry.key,
+        generation: first.generation,
+        width: entry.value.length * _nodeWidth +
+            (entry.value.length - 1) * _gapX,
+        childIds: (unitChildren[entry.key] ?? const <int>{}).toList(),
+      ));
+    }
+
+    final tidy = tidyX(nodes: tidyNodes, gap: _gapX, passes: 4);
 
     // --- Координаты узлов ---
     final positions = <int, Offset>{};
     var maxGeneration = 0;
+    var contentWidth = 0.0;
 
-    for (final entry in byGeneration.entries) {
-      final generation = entry.key;
+    for (final entry in unitMembers.entries) {
+      final unitX = tidy[entry.key];
+      if (unitX == null) continue;
+
+      final members = entry.value;
+      final generation = unitGeneration[entry.key] ?? 0;
       if (generation > maxGeneration) maxGeneration = generation;
 
-      final row = entry.value;
-      for (var index = 0; index < row.length; index++) {
-        positions[row[index].id] = Offset(
-          _padding + index * (_nodeWidth + _gapX),
+      for (var index = 0; index < members.length; index++) {
+        positions[members[index]] = Offset(
+          _padding + unitX + index * (_nodeWidth + _gapX),
           _padding + generation * _rowHeight,
         );
       }
+
+      final right = unitX +
+          members.length * _nodeWidth +
+          (members.length - 1) * _gapX;
+      if (right > contentWidth) contentWidth = right;
     }
 
-    final width = _padding * 2 + maxRowLength * (_nodeWidth + _gapX) - _gapX;
+    final width = _padding * 2 + contentWidth;
     var height = _padding * 2 + maxGeneration * _rowHeight + _nodeHeight;
 
     // Пустые ячейки над верхним рядом: если они есть, всё дерево
