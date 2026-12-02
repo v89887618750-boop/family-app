@@ -105,7 +105,11 @@ class SyncRepository {
     'family_members': <String>['name', 'relation', 'photo_path'],
     'relations': <String>['type'],
     'families': <String>['type', 'start_date', 'end_date'],
-    'family_children': <String>['relation_type'],
+    'family_children': <String>[
+      'relation_type',
+      'relation_to_a',
+      'relation_to_b',
+    ],
     'meter_readings': <String>['reading_value', 'date'],
   };
 

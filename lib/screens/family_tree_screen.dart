@@ -365,15 +365,21 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
 
     // Родители и супруги теперь берутся из союзов: ребёнок принадлежит
     // семье, а не отдельному родителю (идея из Gramps, код наш).
-    final childrenByFamily = <int, List<({int id, String relation})>>{};
+    // Отношение к каждому партнёру своё: ребёнок может быть родным для одного
+    // и приёмным для другого (падчерица отчима — родная дочь матери).
+    final childrenByFamily =
+        <int, List<({int id, String relToA, String relToB})>>{};
     for (final row in childRows) {
       final familyId = row['family_id'] as int?;
       final childId = row['child_id'] as int?;
       if (familyId == null || childId == null) continue;
       if (!byId.containsKey(childId)) continue;
+
+      final fallback = (row['relation_type'] as String?) ?? 'birth';
       childrenByFamily.putIfAbsent(familyId, () => []).add((
         id: childId,
-        relation: (row['relation_type'] as String?) ?? 'birth',
+        relToA: (row['relation_to_a'] as String?) ?? fallback,
+        relToB: (row['relation_to_b'] as String?) ?? fallback,
       ));
     }
 
@@ -398,12 +404,18 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       }
 
       for (final child in childrenByFamily[familyId] ??
-          const <({int id, String relation})>[]) {
-        // Неродной ребёнок (падчерица, приёмный) рисуется другим стилем.
-        final isStep = child.relation == 'step' || child.relation == 'foster';
-        for (final parentId in <int?>[aId, bId]) {
+          const <({int id, String relToA, String relToB})>[]) {
+        // Стиль линии выбирается по отношению к конкретному партнёру.
+        for (final pair in <(int?, String)>[
+          (aId, child.relToA),
+          (bId, child.relToB),
+        ]) {
+          final parentId = pair.$1;
+          final relation = pair.$2;
           if (parentId == null || !byId.containsKey(parentId)) continue;
           if (parentId == child.id) continue;
+
+          final isStep = relation == 'step' || relation == 'foster';
           links.add(_TreeLink(
             fromId: parentId,
             toId: child.id,
@@ -656,7 +668,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       }
 
       for (final child in childrenByFamily[familyId] ??
-          const <({int id, String relation})>[]) {
+          const <({int id, String relToA, String relToB})>[]) {
         final childName = nameOf(child.id);
         if (childName.isEmpty) continue;
         for (final parentId in <int?>[aId, bId]) {
