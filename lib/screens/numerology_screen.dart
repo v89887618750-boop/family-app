@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../services/taliora_service.dart';
 import '../utils/numerology.dart';
 import '../utils/person_utils.dart';
 import 'compatibility_screen.dart';
@@ -163,6 +165,8 @@ class _NumerologyBody extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         ..._interpretations(result),
+        const SizedBox(height: 20),
+        _DestinyMatrixSection(date: date),
         const SizedBox(height: 20),
         if (memberId != null)
           ElevatedButton.icon(
@@ -345,6 +349,125 @@ class _MatrixGrid extends StatelessWidget {
           }),
         );
       }),
+    );
+  }
+}
+
+/// Матрица судьбы по 22 арканам из Taliora (внешний сервис, CC BY 4.0).
+///
+/// Это другая система, не квадрат Пифагора: показываем отдельным блоком,
+/// чтобы не смешивать две разные методики в одном списке.
+class _DestinyMatrixSection extends StatefulWidget {
+  const _DestinyMatrixSection({required this.date});
+
+  final DateTime date;
+
+  @override
+  State<_DestinyMatrixSection> createState() => _DestinyMatrixSectionState();
+}
+
+class _DestinyMatrixSectionState extends State<_DestinyMatrixSection> {
+  DestinyMatrix? _matrix;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final matrix = await TalioraService.load(widget.date);
+    if (!mounted) return;
+    setState(() {
+      _matrix = matrix;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final matrix = _matrix;
+    // Сервис недоступен — просто не показываем блок: локальный расчёт цел.
+    if (matrix == null) return const SizedBox.shrink();
+
+    final items = <Widget>[];
+    for (final entry in TalioraService.positionLabels) {
+      final position = matrix.positions[entry.key];
+      if (position == null) continue;
+      items.add(
+        SizedBox(
+          width: 150,
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    entry.label,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${position.emoji} ${position.arcana}. ${position.name}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                  if (position.keyword.isNotEmpty)
+                    Text(
+                      position.keyword,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Матрица судьбы (22 аркана)',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Другая система, не квадрат Пифагора. Считает сервис Taliora.',
+          style: TextStyle(fontSize: 11, color: Colors.grey),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: items),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.link, size: 18),
+            label: const Text('Источник: Taliora.ru'),
+            onPressed: () => launchUrl(
+              Uri.parse(matrix.sourceUrl),
+              mode: LaunchMode.externalApplication,
+            ),
+          ),
+        ),
+        if (matrix.citation.isNotEmpty)
+          Text(
+            matrix.citation,
+            style: const TextStyle(fontSize: 10, color: Colors.grey),
+          ),
+      ],
     );
   }
 }
