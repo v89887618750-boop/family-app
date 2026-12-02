@@ -37,6 +37,86 @@ Future<String> _createOldDatabase(String path) async {
   return path;
 }
 
+/// База версии 20 со старыми связями: отец, мать, второй (бывший) муж
+/// матери и двое общих детей. Нужна для проверки переезда на модель союзов.
+Future<String> _createV20Database(String path) async {
+  await databaseFactoryFfi.deleteDatabase(path);
+  final old = await databaseFactoryFfi.openDatabase(
+    path,
+    options: OpenDatabaseOptions(
+      version: 20,
+      onCreate: (db, version) async {
+        await db.execute('''
+          CREATE TABLE family_members (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT,
+            relation TEXT,
+            photo_path TEXT,
+            birthday_id INTEGER
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE relations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            a_id INTEGER,
+            b_id INTEGER,
+            type TEXT
+          )
+        ''');
+
+        final father = await db.insert('family_members', <String, dynamic>{
+          'name': 'Отец',
+        });
+        final mother = await db.insert('family_members', <String, dynamic>{
+          'name': 'Мать',
+        });
+        final stepfather = await db.insert('family_members', <String, dynamic>{
+          'name': 'Отчим',
+        });
+        final son = await db.insert('family_members', <String, dynamic>{
+          'name': 'Сын',
+        });
+        final daughter = await db.insert('family_members', <String, dynamic>{
+          'name': 'Дочь',
+        });
+
+        await db.insert('relations', <String, dynamic>{
+          'a_id': father,
+          'b_id': son,
+          'type': 'father',
+        });
+        await db.insert('relations', <String, dynamic>{
+          'a_id': mother,
+          'b_id': son,
+          'type': 'mother',
+        });
+        await db.insert('relations', <String, dynamic>{
+          'a_id': father,
+          'b_id': daughter,
+          'type': 'father',
+        });
+        await db.insert('relations', <String, dynamic>{
+          'a_id': mother,
+          'b_id': daughter,
+          'type': 'mother',
+        });
+        await db.insert('relations', <String, dynamic>{
+          'a_id': father,
+          'b_id': mother,
+          'type': 'spouse',
+        });
+        await db.insert('relations', <String, dynamic>{
+          'a_id': mother,
+          'b_id': stepfather,
+          'type': 'ex_spouse',
+        });
+      },
+    ),
+  );
+  await old.close();
+  return path;
+}
+
 void main() {
   sqfliteFfiInit();
 
@@ -52,7 +132,7 @@ void main() {
   group('схема и создание базы', () {
     test('открывается актуальная версия схемы', () async {
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 20);
+      expect(await db.getVersion(), 21);
     });
 
     test('базовые категории засеяны', () async {
@@ -180,7 +260,7 @@ void main() {
   });
 
   group('миграции', () {
-    test('старая база v4 доводится до v20 и данные сохраняются', () async {
+    test('старая база v4 доводится до v21 и данные сохраняются', () async {
       final dir = await Directory.systemTemp.createTemp('family_db_test');
       final path = '${dir.path}/family_lists.db';
       await _createOldDatabase(path);
@@ -188,7 +268,7 @@ void main() {
       DatabaseHelper.testPath = path;
 
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 20);
+      expect(await db.getVersion(), 21);
 
       // Колонки, которых не было в v5, появились.
       final columns = await db.rawQuery('PRAGMA table_info(tasks)');
@@ -205,6 +285,59 @@ void main() {
       final rooms = await db.query('rooms');
       expect(rooms, hasLength(1));
       expect(tasks.first['room_id'], rooms.first['sync_id']);
+
+      await DatabaseHelper.resetForTests();
+      await dir.delete(recursive: true);
+    });
+
+    test('v20 → v21 переносит родителей и брак в семьи', () async {
+      final dir = await Directory.systemTemp.createTemp('family_db_test');
+      final path = '${dir.path}/family_lists.db';
+      await _createV20Database(path);
+
+      DatabaseHelper.testPath = path;
+
+      final db = await DatabaseHelper.instance.database;
+      expect(await db.getVersion(), 21);
+
+      final members = await db.query('family_members');
+      final byName = <String, int>{
+        for (final row in members) row['name'] as String: row['id'] as int,
+      };
+
+      final families = await db.query('families');
+      // Первый брак (отец + мать) и второй, расторгнутый (мать + отчим).
+      expect(families, hasLength(2));
+      expect(families.any((f) => f['type'] == 'divorced'), isTrue);
+
+      // Дети одной пары родителей попали в одну семью, а не в две.
+      final links = await db.query('family_children');
+      expect(links, hasLength(2), reason: 'сын и дочь, без дублей');
+      expect(
+        links.map((l) => l['relation_type']).toSet(),
+        <String>{'birth'},
+      );
+      expect(
+        links.map((l) => l['family_id']).toSet(),
+        hasLength(1),
+        reason: 'братья и сёстры в одной семье',
+      );
+
+      final parentsFamily = families.firstWhere(
+        (f) =>
+            (f['partner_a_id'] == byName['Отец'] &&
+                f['partner_b_id'] == byName['Мать']) ||
+            (f['partner_a_id'] == byName['Мать'] &&
+                f['partner_b_id'] == byName['Отец']),
+      );
+      expect(links.first['family_id'], parentsFamily['id']);
+      expect(parentsFamily['type'], 'married');
+
+      // Синхронизация: у новых строк есть sync_id и updated_at.
+      for (final row in families) {
+        expect((row['sync_id'] as String?)?.isNotEmpty, isTrue);
+        expect(row['updated_at'] as int, greaterThan(0));
+      }
 
       await DatabaseHelper.resetForTests();
       await dir.delete(recursive: true);

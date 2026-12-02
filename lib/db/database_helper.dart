@@ -23,7 +23,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 20;
+  static const int _dbVersion = 21;
   static const String _dbName = 'family_lists.db';
 
   /// РўР°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹Рµ СѓС‡Р°СЃС‚РІСѓСЋС‚ РІ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
@@ -37,6 +37,9 @@ class DatabaseHelper {
     'notes',
     'family_members',
     'relations',
+    // Древо: союз двух партнёров и дети союза (модель по идеям Gramps).
+    'families',
+    'family_children',
     'meter_readings',
     'messages',
   ];
@@ -347,7 +350,176 @@ class DatabaseHelper {
       )
     ''');
 
+    // Древо: союз двух партнёров и дети союза.
+    await _createFamilyTables(db);
+
     await _createIndexes(db);
+  }
+
+  /// Таблицы древа: `families` — союз, `family_children` — дети союза.
+  ///
+  /// Идея взята из Gramps (ребёнок принадлежит семье, а не родителю), но
+  /// схема написана с нуля под мобильное приложение: без событий, мест
+  /// и источников, даты союза — обычные поля.
+  Future<void> _createFamilyTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS families (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        partner_a_id INTEGER,
+        partner_b_id INTEGER,
+        type TEXT,
+        start_date TEXT,
+        end_date TEXT,
+        sync_id TEXT,
+        updated_at INTEGER DEFAULT 0,
+        FOREIGN KEY (partner_a_id) REFERENCES family_members (id)
+          ON DELETE CASCADE,
+        FOREIGN KEY (partner_b_id) REFERENCES family_members (id)
+          ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS family_children (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        family_id INTEGER NOT NULL,
+        child_id INTEGER NOT NULL,
+        relation_type TEXT DEFAULT 'birth',
+        sync_id TEXT,
+        updated_at INTEGER DEFAULT 0,
+        FOREIGN KEY (family_id) REFERENCES families (id) ON DELETE CASCADE,
+        FOREIGN KEY (child_id) REFERENCES family_members (id)
+          ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS ix_families_partner_a '
+      'ON families (partner_a_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS ix_families_partner_b '
+      'ON families (partner_b_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS ix_family_children_family '
+      'ON family_children (family_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS ix_family_children_child '
+      'ON family_children (child_id)',
+    );
+  }
+
+  /// Переносит старые связи в модель союзов.
+  ///
+  /// `father`/`mother` → семья с ребёнком, `spouse` → союз «в браке»,
+  /// `ex_spouse` → союз «в разводе». Дети группируются по набору известных
+  /// родителей, поэтому братья и сёстры попадают в одну семью, а не заводят
+  /// каждый свою.
+  ///
+  /// Старые строки `relations` для родителей и супругов остаются на месте:
+  /// они больше не читаются, но и удалять их в миграции рискованно — сначала
+  /// нужно убедиться, что весь интерфейс переехал на новую модель.
+  Future<void> _migrateRelationsToFamilies(Database db) async {
+    final rows = await db.query('relations');
+    if (rows.isEmpty) return;
+
+    final fatherOf = <int, int>{};
+    final motherOf = <int, int>{};
+    final spousePairs = <({int a, int b, String type})>[];
+
+    for (final row in rows) {
+      final a = row['a_id'] as int?;
+      final b = row['b_id'] as int?;
+      final type = row['type'] as String?;
+      if (a == null || b == null || type == null) continue;
+
+      switch (type) {
+        case 'father':
+          fatherOf[b] = a;
+          break;
+        case 'mother':
+          motherOf[b] = a;
+          break;
+        case 'spouse':
+          spousePairs.add((a: a, b: b, type: 'married'));
+          break;
+        case 'ex_spouse':
+          spousePairs.add((a: a, b: b, type: 'divorced'));
+          break;
+      }
+    }
+
+    if (fatherOf.isEmpty && motherOf.isEmpty && spousePairs.isEmpty) return;
+
+    // 0 — «партнёра нет»: ключ должен быть строкой даже для неполной пары.
+    String pairKey(int? a, int? b) {
+      final first = a ?? 0;
+      final second = b ?? 0;
+      return first <= second ? '$first|$second' : '$second|$first';
+    }
+
+    // Семьи могли появиться при повторном запуске миграции — переиспользуем.
+    final byPair = <String, int>{};
+    for (final row in await db.query('families')) {
+      final id = row['id'] as int?;
+      if (id == null) continue;
+      byPair[pairKey(row['partner_a_id'] as int?, row['partner_b_id'] as int?)] =
+          id;
+    }
+
+    Future<int> ensureFamily(int? a, int? b, {String type = 'married'}) async {
+      final key = pairKey(a, b);
+      final existing = byPair[key];
+      if (existing != null) return existing;
+
+      final id = await db.insert('families', <String, dynamic>{
+        'partner_a_id': a,
+        'partner_b_id': b,
+        'type': type,
+      });
+      byPair[key] = id;
+      return id;
+    }
+
+    for (final pair in spousePairs) {
+      await ensureFamily(pair.a, pair.b, type: pair.type);
+    }
+
+    final children = <int>{...fatherOf.keys, ...motherOf.keys};
+    final byParents = <String, List<int>>{};
+    for (final child in children) {
+      byParents.putIfAbsent(pairKey(fatherOf[child], motherOf[child]), () => <int>[])
+          .add(child);
+    }
+
+    for (final entry in byParents.entries) {
+      final parts = entry.key.split('|');
+      final a = int.tryParse(parts[0]) ?? 0;
+      final b = int.tryParse(parts[1]) ?? 0;
+
+      final familyId = await ensureFamily(
+        a == 0 ? null : a,
+        b == 0 ? null : b,
+      );
+
+      for (final child in entry.value) {
+        final duplicate = await db.query(
+          'family_children',
+          where: 'family_id = ? AND child_id = ?',
+          whereArgs: <Object?>[familyId, child],
+          limit: 1,
+        );
+        if (duplicate.isNotEmpty) continue;
+
+        await db.insert('family_children', <String, dynamic>{
+          'family_id': familyId,
+          'child_id': child,
+          'relation_type': 'birth',
+        });
+      }
+    }
   }
 
   Future<void> _seedCategories(Database db) async {
@@ -518,11 +690,22 @@ class DatabaseHelper {
       await _ensureColumn(db, 'messages', 'photo_path', 'TEXT');
     }
 
+    if (oldVersion < 21) {
+      // Древо переезжает на модель «ребёнок принадлежит союзу».
+      await _createFamilyTables(db);
+    }
+
     // 3. РџРѕРґРіРѕС‚РѕРІРєР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё (v16).
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);
     await _dedupeSyncIds(db);
+
+    if (oldVersion < 21) {
+      // Переносим старые связи уже после триггеров: новые строки должны
+      // сразу получить sync_id и updated_at, иначе не уедут в облако.
+      await _migrateRelationsToFamilies(db);
+    }
 
     // 4. РљРѕРјРЅР°С‚С‹: СЃРѕР·РґР°С‘Рј РїРµСЂРІСѓСЋ Рё РїСЂРёРІСЏР·С‹РІР°РµРј Рє РЅРµР№ СЃС‚Р°СЂС‹Рµ Р»РёС‡РЅС‹Рµ Р·Р°РїРёСЃРё,
     //    С‡С‚РѕР±С‹ РїРѕСЃР»Рµ РѕР±РЅРѕРІР»РµРЅРёСЏ РґР°РЅРЅС‹Рµ РЅРµ В«РїРѕС‚РµСЂСЏР»РёСЃСЊВ» РІ С‡СѓР¶РѕР№ РєРѕРјРЅР°С‚Рµ.
