@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -134,7 +135,8 @@ class _TreeLayout {
   final List<_FamilyBus> buses;
 }
 
-class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
+class _FamilyTreeScreenState extends State<FamilyTreeScreen>
+    with SingleTickerProviderStateMixin {
   static const double _nodeWidth = 132;
   static const double _nodeHeight = 128;
   static const double _gapX = 24;
@@ -146,6 +148,13 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
 
   /// Управляет зумом и сдвигом холста дерева.
   final TransformationController _transform = TransformationController();
+
+  /// Одна анимация появления на весь экран: узлы проявляются волнами
+  /// по поколениям, а не одновременно.
+  late final AnimationController _entrance = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
 
   /// Дерево подгоняется под экран один раз за загрузку: иначе оно
   /// открывалось в масштабе 1:1, и на телефоне был виден только угол.
@@ -164,6 +173,13 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
 
   /// Кого выбрали для боковой панели (широкий экран).
   int? _selectedId;
+
+  /// Карточка, на которую сейчас нажали (пружинка).
+  int? _pressedId;
+
+  /// Узел, к которому перескочили поиском: подсвечивается и гаснет.
+  int? _highlightId;
+  Timer? _highlightTimer;
 
   void _onNodeTap(_TreePerson person) {
     final last = _lastTransformAt;
@@ -186,6 +202,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
+    _entrance.dispose();
     _transform.dispose();
     super.dispose();
   }
@@ -236,6 +254,13 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         viewport.height / 2 - scale * centerY,
       )
       ..scale(scale);
+
+    // Короткая вспышка: видно, куда именно перескочил экран.
+    if (mounted) setState(() => _highlightId = id);
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _highlightId = null);
+    });
   }
 
   /// Поиск по имени или году рождения с переходом к найденному.
@@ -349,6 +374,9 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       );
       _loading = false;
     });
+
+    // Волна появления: каждый раз после перестроения дерева.
+    _entrance.forward(from: 0);
   }
 
   _TreeLayout _buildLayout(
@@ -1243,6 +1271,26 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     return 'родителя';
   }
 
+  /// Каскадное появление: чем ниже поколение, тем позже проявляется узел.
+  ///
+  /// Анимация одна на экран — отдельные контроллеры на каждый узел
+  /// перегрузили бы процессор при 50+ карточках.
+  Widget _buildAnimatedNode(_TreePerson person) {
+    final start = (person.generation * 0.15).clamp(0.0, 0.6);
+    final animation = CurvedAnimation(
+      parent: _entrance,
+      curve: Interval(start, 1, curve: Curves.easeOut),
+    );
+
+    return FadeTransition(
+      opacity: animation,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.85, end: 1).animate(animation),
+        child: _buildNode(person),
+      ),
+    );
+  }
+
   Widget _buildNode(_TreePerson person) {
     final displayName = shortName(person.fullName);
     final label = displayName.isEmpty ? person.fullName : displayName;
@@ -1258,23 +1306,44 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final birthYear = parseFlexibleDate(person.birthDate)?.year;
     final deathYear = parseFlexibleDate(person.deathDate)?.year;
 
+    final pressed = _pressedId == person.id;
+    final highlighted = _highlightId == person.id;
+    final selected = _selectedId == person.id;
+
     return GestureDetector(
-      onTap: () => _onNodeTap(person),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        elevation: deceased ? 0 : 2,
-        // В тёмной теме светло-серая карточка ушедшего выглядела белым пятном.
-        color: deceased
-            ? (Theme.of(context).brightness == Brightness.dark
-                ? Colors.grey.shade800
-                : Colors.grey.shade200)
-            : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: deceased
-              ? BorderSide(color: Colors.grey.shade400, width: 1)
-              : BorderSide.none,
-        ),
+      onTapDown: (_) => setState(() => _pressedId = person.id),
+      onTapCancel: () => setState(() => _pressedId = null),
+      onTap: () {
+        setState(() => _pressedId = null);
+        _onNodeTap(person);
+      },
+      child: AnimatedScale(
+        // Пружинка при нажатии: карточка слегка проседает и возвращается.
+        scale: pressed ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          elevation: deceased ? 0 : 2,
+          // В тёмной теме светло-серая карточка ушедшего выглядела белым пятном.
+          color: deceased
+              ? (Theme.of(context).brightness == Brightness.dark
+                  ? Colors.grey.shade800
+                  : Colors.grey.shade200)
+              : null,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: highlighted
+                ? const BorderSide(color: Colors.teal, width: 3)
+                : selected
+                    ? BorderSide(
+                        color: Colors.teal.withOpacity(0.7),
+                        width: 2,
+                      )
+                    : deceased
+                        ? BorderSide(color: Colors.grey.shade400, width: 1)
+                        : BorderSide.none,
+          ),
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Column(
@@ -1345,6 +1414,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                 ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -1640,7 +1710,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                     top: position.dy,
                     width: _nodeWidth,
                     height: _nodeHeight,
-                    child: _buildNode(person),
+                    child: _buildAnimatedNode(person),
                   );
                 }),
               ],
