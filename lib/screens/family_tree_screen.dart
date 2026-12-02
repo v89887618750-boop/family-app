@@ -68,6 +68,9 @@ class _TreeLink {
   /// Бывший супруг(а): рисуется пунктиром — брак был, но расторгнут.
   bool get isFormerSpouse => type == 'ex_spouse';
 
+  /// Неродной ребёнок (падчерица, приёмный): линия светлее и тоньше.
+  bool get isStepParent => type == 'parent_step';
+
   bool get isGodparent => type == 'godfather' || type == 'godmother';
 }
 
@@ -362,13 +365,16 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
 
     // Родители и супруги теперь берутся из союзов: ребёнок принадлежит
     // семье, а не отдельному родителю (идея из Gramps, код наш).
-    final childrenByFamily = <int, List<int>>{};
+    final childrenByFamily = <int, List<({int id, String relation})>>{};
     for (final row in childRows) {
       final familyId = row['family_id'] as int?;
       final childId = row['child_id'] as int?;
       if (familyId == null || childId == null) continue;
       if (!byId.containsKey(childId)) continue;
-      childrenByFamily.putIfAbsent(familyId, () => <int>[]).add(childId);
+      childrenByFamily.putIfAbsent(familyId, () => []).add((
+        id: childId,
+        relation: (row['relation_type'] as String?) ?? 'birth',
+      ));
     }
 
     for (final row in familyRows) {
@@ -391,12 +397,19 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         spouseOf.putIfAbsent(bId, () => <int>[]).add(aId);
       }
 
-      for (final childId in childrenByFamily[familyId] ?? const <int>[]) {
+      for (final child in childrenByFamily[familyId] ??
+          const <({int id, String relation})>[]) {
+        // Неродной ребёнок (падчерица, приёмный) рисуется другим стилем.
+        final isStep = child.relation == 'step' || child.relation == 'foster';
         for (final parentId in <int?>[aId, bId]) {
           if (parentId == null || !byId.containsKey(parentId)) continue;
-          if (parentId == childId) continue;
-          links.add(_TreeLink(fromId: parentId, toId: childId, type: 'parent'));
-          parentsOf.putIfAbsent(childId, () => <int>[]).add(parentId);
+          if (parentId == child.id) continue;
+          links.add(_TreeLink(
+            fromId: parentId,
+            toId: child.id,
+            type: isStep ? 'parent_step' : 'parent',
+          ));
+          parentsOf.putIfAbsent(child.id, () => <int>[]).add(parentId);
         }
       }
     }
@@ -615,7 +628,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     }
 
     // Партнёры и дети — для карточки человека: так видны множественные браки.
-    final partnersMap = <int, List<String>>{};
+    final partnerEntries =
+        <int, List<({String name, bool former, String start})>>{};
     final childrenMap = <int, List<String>>{};
     for (final row in familyRows) {
       final familyId = row['id'] as int?;
@@ -624,6 +638,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       final aId = row['partner_a_id'] as int?;
       final bId = row['partner_b_id'] as int?;
       final divorced = (row['type'] as String?) == 'divorced';
+      final start = ((row['start_date'] as String?) ?? '').trim();
 
       String nameOf(int? id) => (byId[id]?.fullName ?? '').trim();
 
@@ -631,17 +646,18 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         final aName = nameOf(aId);
         final bName = nameOf(bId);
         if (aName.isNotEmpty && bName.isNotEmpty) {
-          partnersMap
-              .putIfAbsent(aId, () => <String>[])
-              .add(divorced ? '$bName (бывш.)' : bName);
-          partnersMap
-              .putIfAbsent(bId, () => <String>[])
-              .add(divorced ? '$aName (бывш.)' : aName);
+          partnerEntries
+              .putIfAbsent(aId, () => [])
+              .add((name: bName, former: divorced, start: start));
+          partnerEntries
+              .putIfAbsent(bId, () => [])
+              .add((name: aName, former: divorced, start: start));
         }
       }
 
-      for (final childId in childrenByFamily[familyId] ?? const <int>[]) {
-        final childName = nameOf(childId);
+      for (final child in childrenByFamily[familyId] ??
+          const <({int id, String relation})>[]) {
+        final childName = nameOf(child.id);
         if (childName.isEmpty) continue;
         for (final parentId in <int?>[aId, bId]) {
           if (parentId == null) continue;
@@ -649,6 +665,24 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
         }
       }
     }
+
+    // Порядок супругов: текущие, затем бывшие; внутри — по дате начала союза.
+    final partnersMap = <int, List<String>>{};
+    partnerEntries.forEach((id, couples) {
+      couples.sort((a, b) {
+        if (a.former != b.former) return a.former ? 1 : -1;
+        if (a.start != b.start) {
+          if (a.start.isEmpty) return 1;
+          if (b.start.isEmpty) return -1;
+          return a.start.compareTo(b.start);
+        }
+        return a.name.compareTo(b.name);
+      });
+      partnersMap[id] = <String>[
+        for (final couple in couples)
+          couple.former ? '${couple.name} (бывш.)' : couple.name,
+      ];
+    });
 
     return _TreeLayout(
       persons: persons,
@@ -1325,6 +1359,19 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                 SizedBox(
                   width: 14,
                   height: 2,
+                  child: ColoredBox(color: Color(0xFFB2DFDB)),
+                ),
+                SizedBox(width: 6),
+                Text('неродной ребёнок', style: TextStyle(fontSize: 11)),
+              ],
+            ),
+            SizedBox(height: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 14,
+                  height: 2,
                   child: ColoredBox(color: Color(0xFF9575CD)),
                 ),
                 SizedBox(width: 6),
@@ -1581,6 +1628,13 @@ class _TreePainter extends CustomPainter {
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 
+    // Неродной ребёнок: светлее и тоньше, чтобы линия от отчима
+    // не читалась как кровное родство.
+    final stepPaint = Paint()
+      ..color = const Color(0xFFB2DFDB)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+
     final spousePaint = Paint()
       ..color = const Color(0xFFF06292)
       ..strokeWidth = 3
@@ -1625,7 +1679,9 @@ class _TreePainter extends CustomPainter {
           ..lineTo(end.dx, end.dy);
         canvas.drawPath(
           path,
-          link.isGodparent ? godPaint : parentPaint,
+          link.isGodparent
+              ? godPaint
+              : (link.isStepParent ? stepPaint : parentPaint),
         );
       }
     }
