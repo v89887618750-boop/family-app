@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import '../utils/app_events.dart';
+import '../tree/virtual_nodes.dart';
 import '../utils/app_settings.dart';
 import '../utils/person_utils.dart';
 import '../utils/tree_bus.dart';
@@ -114,6 +115,8 @@ class _TreeLayout {
     required this.partners,
     required this.children,
     required this.buses,
+    required this.virtuals,
+    required this.virtualPositions,
   });
 
   final List<_TreePerson> persons;
@@ -133,6 +136,46 @@ class _TreeLayout {
 
   /// Шины детей по союзам: у каждой семьи своя высота.
   final List<_FamilyBus> buses;
+
+  /// Пустые ячейки «Добавить отца/мать» над верхним рядом.
+  final List<VirtualParent> virtuals;
+
+  /// Координаты пустых ячеек по их ключу.
+  final Map<String, Offset> virtualPositions;
+}
+
+/// Пунктирная рамка пустой ячейки.
+class _DashedBorderPainter extends CustomPainter {
+  _DashedBorderPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(1, 1, size.width - 2, size.height - 2),
+      const Radius.circular(12),
+    );
+    final path = Path()..addRRect(rect);
+
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = math.min(distance + 7, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance = next + 5;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _FamilyTreeScreenState extends State<FamilyTreeScreen>
@@ -416,6 +459,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
         partners: <int, List<String>>{},
         children: <int, List<String>>{},
         buses: const <_FamilyBus>[],
+        virtuals: const <VirtualParent>[],
+        virtualPositions: const <String, Offset>{},
       );
     }
 
@@ -650,7 +695,33 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     }
 
     final width = _padding * 2 + maxRowLength * (_nodeWidth + _gapX) - _gapX;
-    final height = _padding * 2 + maxGeneration * _rowHeight + _nodeHeight;
+    var height = _padding * 2 + maxGeneration * _rowHeight + _nodeHeight;
+
+    // Пустые ячейки над верхним рядом: если они есть, всё дерево
+    // опускается на ряд вниз, а ячейки занимают освободившееся место.
+    final virtuals = buildVirtualParents(
+      generations: generations,
+      parentsOf: parentsOf,
+    );
+    final virtualPositions = <String, Offset>{};
+    if (virtuals.isNotEmpty) {
+      for (final id in positions.keys.toList()) {
+        positions[id] = positions[id]! + const Offset(0, _rowHeight);
+      }
+      height += _rowHeight;
+
+      for (final virtual in virtuals) {
+        final childPosition = positions[virtual.childId];
+        if (childPosition == null) continue;
+        final shift = virtual.role == VirtualParentRole.father
+            ? -(_nodeWidth + _gapX) / 2
+            : (_nodeWidth + _gapX) / 2;
+        virtualPositions[virtual.key] = Offset(
+          math.max(_padding / 2, childPosition.dx + shift),
+          childPosition.dy - _rowHeight,
+        );
+      }
+    }
 
     // Братья и сёстры: люди, у которых есть общий родитель с этим человеком.
     final childrenOf = <int, List<int>>{};
@@ -794,6 +865,8 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
       partners: partnersMap,
       children: childrenMap,
       buses: buses,
+      virtuals: virtuals,
+      virtualPositions: virtualPositions,
     );
   }
 
@@ -1420,6 +1493,73 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     );
   }
 
+  /// Пустая ячейка: пунктирная карточка «Добавить отца/мать».
+  ///
+  /// Нажатие открывает карточку ребёнка — там уже есть кнопка «Родителя»,
+  /// поэтому отдельная форма не нужна и поведение остаётся привычным.
+  Widget _buildVirtualCard(VirtualParent virtual) {
+    _TreePerson? child;
+    for (final person in _layout?.persons ?? const <_TreePerson>[]) {
+      if (person.id == virtual.childId) {
+        child = person;
+        break;
+      }
+    }
+
+    final childName = child == null ? '' : shortName(child.fullName);
+
+    return GestureDetector(
+      onTap: child == null ? null : () => _onNodeTap(child!),
+      child: CustomPaint(
+        painter: _DashedBorderPainter(
+          color: Colors.teal.withOpacity(0.55),
+        ),
+        child: Container(
+          margin: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor.withOpacity(0.45),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.person_add_alt_1,
+                color: Colors.teal.withOpacity(0.7),
+                size: 22,
+              ),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  virtual.label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+              ),
+              if (childName.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    'для $childName',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.teal.withOpacity(0.7),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildHint({
     required IconData icon,
     required String title,
@@ -1702,6 +1842,17 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
                     ),
                   ),
                 ),
+                ...layout.virtuals.map((virtual) {
+                  final position = layout.virtualPositions[virtual.key];
+                  if (position == null) return const SizedBox.shrink();
+                  return Positioned(
+                    left: position.dx,
+                    top: position.dy,
+                    width: _nodeWidth,
+                    height: _nodeHeight,
+                    child: _buildVirtualCard(virtual),
+                  );
+                }),
                 ...layout.persons.map((person) {
                   final position = layout.positions[person.id];
                   if (position == null) return const SizedBox.shrink();
