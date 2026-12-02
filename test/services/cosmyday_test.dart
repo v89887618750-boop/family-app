@@ -47,5 +47,17 @@ void main() {
       expect(day!.moonSign, isEmpty);
       expect(day.retrogradePlanets, isEmpty);
     });
+
+    test('годится и без текста, если есть небо', () {
+      final day = CosmyDayService.parse(
+        '{"sky":{"sun":{"sign":"Leo"},"moon":{"sign":"Virgo","phase":"full_moon"}}}',
+      );
+
+      expect(day, isNotNull);
+      expect(day!.text, isEmpty);
+      expect(day.sunSign, 'Leo');
+      expect(day.moonSign, 'Virgo');
+      expect(day.moonPhase, 'full_moon');
+    });
   });
 }

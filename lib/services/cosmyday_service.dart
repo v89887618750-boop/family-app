@@ -93,8 +93,10 @@ class CosmyDayService {
     }
     if (decoded is! Map) return null;
 
-    final text = decoded['content'];
-    if (text is! String || text.trim().isEmpty) return null;
+    // Текст гороскопа в приложении больше не показывается, поэтому ответ
+    // без него остаётся годным ради блока «Небо сегодня».
+    final rawText = decoded['content'];
+    final text = rawText is String ? rawText.trim() : '';
 
     final sky = decoded['sky'];
     final skyMap = sky is Map ? sky : const <String, dynamic>{};
@@ -117,12 +119,18 @@ class CosmyDayService {
 
     final illumination = moonMap['illumination'];
 
+    final sunSign = signOf(skyMap['sun']);
+    final moonSign = signOf(moon);
+
+    // Ничего полезного не пришло — считаем ответ пустым.
+    if (text.isEmpty && sunSign.isEmpty && moonSign.isEmpty) return null;
+
     return AstroDay(
       date: (decoded['date'] ?? '').toString(),
       sign: (decoded['sign'] ?? '').toString(),
-      text: text.trim(),
-      sunSign: signOf(skyMap['sun']),
-      moonSign: signOf(moon),
+      text: text,
+      sunSign: sunSign,
+      moonSign: moonSign,
       moonPhase: (moonMap['phase'] ?? '').toString(),
       moonIllumination: illumination is num ? illumination.toDouble() : 0,
       retrogradePlanets: retrograde,

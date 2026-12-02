@@ -29,6 +29,7 @@ class _AstroScreenState extends State<AstroScreen> {
   void initState() {
     super.initState();
     _loadMembers();
+    _loadSky();
   }
 
   Future<void> _loadMembers() async {
@@ -56,7 +57,6 @@ class _AstroScreenState extends State<AstroScreen> {
                 orElse: () => withDates.first,
               )['id'] as int);
     });
-    await _loadDay();
   }
 
   Map<String, dynamic>? get _selected {
@@ -69,28 +69,20 @@ class _AstroScreenState extends State<AstroScreen> {
   ZodiacSign? get _selectedSign =>
       signForDate(parseFlexibleDate(_selected?['bday_date'] as String?));
 
-  Future<void> _loadDay() async {
-    final sign = _selectedSign;
-    if (sign == null) {
-      setState(() {
-        _loading = false;
-        _error = null;
-        _day = null;
-      });
-      return;
-    }
-
+  /// Небо сегодня одно для всех знаков, поэтому запрос делаем один раз,
+  /// а не по разу на каждого члена семьи при переключении.
+  Future<void> _loadSky() async {
     setState(() {
       _loading = true;
       _error = null;
     });
-    final day = await CosmyDayService.daily(sign.key);
+    final day = await CosmyDayService.daily('aries');
     if (!mounted) return;
     setState(() {
       _day = day;
       _loading = false;
       _error = day == null
-          ? 'Не удалось получить гороскоп. Проверьте интернет.'
+          ? 'Не удалось получить данные. Проверьте интернет.'
           : null;
     });
   }
@@ -141,8 +133,8 @@ class _AstroScreenState extends State<AstroScreen> {
                     );
                   }).toList(),
                   onChanged: (value) {
+                    // Небо общее для всех, перезапрашивать нечего.
                     setState(() => _selectedId = value);
-                    _loadDay();
                   },
                 ),
                 const SizedBox(height: 16),
@@ -170,26 +162,6 @@ class _AstroScreenState extends State<AstroScreen> {
                     ),
                   const SizedBox(height: 16),
                   _buildSkyCard(day),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Гороскоп на сегодня',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Текст сервиса на английском — перевода он не даёт.',
-                    style: TextStyle(fontSize: 11, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 8),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: SelectableText(
-                        day.text,
-                        style: const TextStyle(fontSize: 14, height: 1.35),
-                      ),
-                    ),
-                  ),
                 ],
 
                 const SizedBox(height: 24),
