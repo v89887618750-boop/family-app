@@ -58,6 +58,18 @@ void main() {
     expect(row['attempts'], 0, reason: 'попытки не тратятся без сети');
   });
 
+  test('пауза между попытками растёт и упирается в потолок', () {
+    expect(ChatSync.backoffFor(0), Duration.zero);
+    expect(ChatSync.backoffFor(1), const Duration(seconds: 10));
+    expect(ChatSync.backoffFor(2), const Duration(seconds: 20));
+    expect(ChatSync.backoffFor(3), const Duration(seconds: 40));
+    expect(
+      ChatSync.backoffFor(10),
+      const Duration(minutes: 5),
+      reason: 'дальше не растём',
+    );
+  });
+
   test('сообщение с фото тоже попадает в очередь', () async {
     await ChatSync.enqueue(
       text: '📷 Фото',

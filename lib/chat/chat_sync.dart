@@ -37,6 +37,16 @@ class ChatSync {
   /// и ждёт ручного повтора.
   static const int maxAttempts = 5;
 
+  /// Пауза перед следующей попыткой: 10 с, 20, 40, 80, но не больше 5 минут.
+  ///
+  /// Экспоненциальная задержка нужна, чтобы при долгом отсутствии сети
+  /// приложение не долбило сервер каждые 15 секунд одним и тем же сообщением.
+  static Duration backoffFor(int attempts) {
+    if (attempts <= 0) return Duration.zero;
+    final seconds = 10 * (1 << (attempts - 1));
+    return Duration(seconds: seconds > 300 ? 300 : seconds);
+  }
+
   /// Кладёт сообщение в локальную базу сразу, до всякой сети.
   /// UI показывает его мгновенно со статусом «часики».
   static Future<int> enqueue({
@@ -89,7 +99,18 @@ class ChatSync {
 
     var sent = 0;
     var failed = 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+
     for (final row in rows) {
+      // Экспоненциальная пауза: только что упавшее сообщение не отправляем
+      // снова на каждом цикле опроса. Ручной повтор («Повторить») её обходит.
+      final attempts = (row['attempts'] as int?) ?? 0;
+      if (!includeFailed && attempts > 0) {
+        final lastAttempt = (row['updated_at'] as int?) ?? 0;
+        final wait = backoffFor(attempts).inMilliseconds;
+        if (lastAttempt > 0 && now - lastAttempt < wait) continue;
+      }
+
       if (await _pushOne(db, row)) {
         sent++;
       } else {
