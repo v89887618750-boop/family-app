@@ -104,6 +104,8 @@ class SyncRepository {
     ],
     'family_members': <String>['name', 'relation', 'photo_path'],
     'relations': <String>['type'],
+    'families': <String>['type', 'start_date', 'end_date'],
+    'family_children': <String>['relation_type'],
     'meter_readings': <String>['reading_value', 'date'],
   };
 
@@ -153,6 +155,17 @@ class SyncRepository {
             await _syncIdFor('family_members', row['a_id']);
         payload['b_sync_id'] =
             await _syncIdFor('family_members', row['b_id']);
+      } else if (table == 'families') {
+        // Партнёры тоже передаются по sync_id: локальные id разные.
+        payload['partner_a_sync_id'] =
+            await _syncIdFor('family_members', row['partner_a_id']);
+        payload['partner_b_sync_id'] =
+            await _syncIdFor('family_members', row['partner_b_id']);
+      } else if (table == 'family_children') {
+        payload['family_sync_id'] =
+            await _syncIdFor('families', row['family_id']);
+        payload['child_sync_id'] =
+            await _syncIdFor('family_members', row['child_id']);
       }
 
       // Отправляем только «своё»: записи своей комнаты и общие данные.
@@ -268,6 +281,22 @@ class SyncRepository {
       if (aId == null || bId == null) return ApplyOutcome.skipped;
       values['a_id'] = aId;
       values['b_id'] = bId;
+    } else if (table == 'families') {
+      final aId =
+          await _localIdFor('family_members', payload['partner_a_sync_id']);
+      final bId =
+          await _localIdFor('family_members', payload['partner_b_sync_id']);
+      // Союз без партнёров бессмыслен: ждём, пока приедут люди.
+      if (aId == null && bId == null) return ApplyOutcome.skipped;
+      values['partner_a_id'] = aId;
+      values['partner_b_id'] = bId;
+    } else if (table == 'family_children') {
+      final familyId = await _localIdFor('families', payload['family_sync_id']);
+      final childId =
+          await _localIdFor('family_members', payload['child_sync_id']);
+      if (familyId == null || childId == null) return ApplyOutcome.skipped;
+      values['family_id'] = familyId;
+      values['child_id'] = childId;
     }
 
     if (local == null) {

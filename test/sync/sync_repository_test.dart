@@ -66,6 +66,28 @@ const List<String> _schema = <String>[
   )
   ''',
   '''
+  CREATE TABLE families (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    partner_a_id INTEGER,
+    partner_b_id INTEGER,
+    type TEXT,
+    start_date TEXT,
+    end_date TEXT,
+    sync_id TEXT,
+    updated_at INTEGER DEFAULT 0
+  )
+  ''',
+  '''
+  CREATE TABLE family_children (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    family_id INTEGER NOT NULL,
+    child_id INTEGER NOT NULL,
+    relation_type TEXT DEFAULT 'birth',
+    sync_id TEXT,
+    updated_at INTEGER DEFAULT 0
+  )
+  ''',
+  '''
   CREATE TABLE meter_readings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id INTEGER,
@@ -494,6 +516,84 @@ void main() {
       expect(await repo.countPending(50), 2);
       expect(await repo.countPending(0), 3);
       expect(await repo.countPending(1000), 0);
+    });
+  });
+
+  group('families: ссылки через sync_id', () {
+    test('исходящий союз передаёт партнёров по sync_id', () async {
+      final aId = await db.insert('family_members', <String, dynamic>{
+        'name': 'Отец',
+        'sync_id': 'p-a',
+        'updated_at': 1,
+      });
+      final bId = await db.insert('family_members', <String, dynamic>{
+        'name': 'Мать',
+        'sync_id': 'p-b',
+        'updated_at': 1,
+      });
+      await db.insert('families', <String, dynamic>{
+        'partner_a_id': aId,
+        'partner_b_id': bId,
+        'type': 'married',
+        'sync_id': 'fam-1',
+        'updated_at': 5,
+      });
+
+      final changes = await repo.collectChanges('families', 0);
+
+      expect(changes, hasLength(1));
+      final payload = changes.first['payload'] as Map<String, dynamic>;
+      expect(payload['partner_a_sync_id'], 'p-a');
+      expect(payload['partner_b_sync_id'], 'p-b');
+      expect(payload['type'], 'married');
+    });
+
+    test('входящий союз находит партнёров по sync_id', () async {
+      final aId = await db.insert('family_members', <String, dynamic>{
+        'name': 'Отец',
+        'sync_id': 'p-a',
+        'updated_at': 1,
+      });
+      final bId = await db.insert('family_members', <String, dynamic>{
+        'name': 'Мать',
+        'sync_id': 'p-b',
+        'updated_at': 1,
+      });
+
+      final outcome = await repo.applyRemote(<String, dynamic>{
+        'sync_id': 'fam-remote',
+        'table_name': 'families',
+        'updated_at': 10,
+        'deleted': false,
+        'payload': <String, dynamic>{
+          'type': 'divorced',
+          'partner_a_sync_id': 'p-a',
+          'partner_b_sync_id': 'p-b',
+        },
+      });
+
+      expect(outcome, ApplyOutcome.inserted);
+      final row = (await db.query('families')).first;
+      expect(row['partner_a_id'], aId);
+      expect(row['partner_b_id'], bId);
+      expect(row['type'], 'divorced');
+    });
+
+    test('союз без известных партнёров пропускается', () async {
+      final outcome = await repo.applyRemote(<String, dynamic>{
+        'sync_id': 'fam-orphan',
+        'table_name': 'families',
+        'updated_at': 10,
+        'deleted': false,
+        'payload': <String, dynamic>{
+          'type': 'married',
+          'partner_a_sync_id': 'нет-такого',
+          'partner_b_sync_id': null,
+        },
+      });
+
+      expect(outcome, ApplyOutcome.skipped);
+      expect(await db.query('families'), isEmpty);
     });
   });
 }
