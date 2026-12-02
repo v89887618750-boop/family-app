@@ -132,7 +132,7 @@ void main() {
   group('схема и создание базы', () {
     test('открывается актуальная версия схемы', () async {
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 21);
+      expect(await db.getVersion(), 22);
     });
 
     test('базовые категории засеяны', () async {
@@ -171,6 +171,17 @@ void main() {
       expect(names, contains('sync_meta'));
       expect(names, contains('rooms'));
       expect(names, contains('messages'));
+    });
+
+    test('у сообщений есть поля статуса отправки (v22)', () async {
+      final db = await DatabaseHelper.instance.database;
+      final columns = await db.rawQuery('PRAGMA table_info(messages)');
+      final names = columns.map((c) => c['name']).toSet();
+
+      expect(
+        names,
+        containsAll(<String>['status', 'sync_state', 'sent_at', 'attempts']),
+      );
     });
   });
 
@@ -268,7 +279,7 @@ void main() {
       DatabaseHelper.testPath = path;
 
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 21);
+      expect(await db.getVersion(), 22);
 
       // Колонки, которых не было в v5, появились.
       final columns = await db.rawQuery('PRAGMA table_info(tasks)');
@@ -298,7 +309,7 @@ void main() {
       DatabaseHelper.testPath = path;
 
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 21);
+      expect(await db.getVersion(), 22);
 
       final members = await db.query('family_members');
       final byName = <String, int>{

@@ -23,7 +23,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 21;
+  static const int _dbVersion = 22;
   static const String _dbName = 'family_lists.db';
 
   /// РўР°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹Рµ СѓС‡Р°СЃС‚РІСѓСЋС‚ РІ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
@@ -233,6 +233,10 @@ class DatabaseHelper {
         kind TEXT DEFAULT 'text',
         photo_url TEXT,
         photo_path TEXT,
+        status TEXT DEFAULT 'sent',
+        sync_state TEXT DEFAULT 'synced',
+        sent_at TEXT,
+        attempts INTEGER DEFAULT 0,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -695,6 +699,22 @@ class DatabaseHelper {
     if (oldVersion < 21) {
       // Древо переезжает на модель «ребёнок принадлежит союзу».
       await _createFamilyTables(db);
+    }
+
+    if (oldVersion < 22) {
+      // Чат: статус отправки, чтобы «пропавшие» сообщения были видны
+      // и их можно было отправить повторно.
+      await _ensureColumn(db, 'messages', 'status', "TEXT DEFAULT 'sent'");
+      await _ensureColumn(db, 'messages', 'sync_state', "TEXT DEFAULT 'synced'");
+      await _ensureColumn(db, 'messages', 'sent_at', 'TEXT');
+      await _ensureColumn(db, 'messages', 'attempts', 'INTEGER DEFAULT 0');
+      await db.execute(
+        "UPDATE messages SET status = 'sent' WHERE status IS NULL OR status = ''",
+      );
+      await db.execute(
+        "UPDATE messages SET sync_state = 'synced' "
+        "WHERE sync_state IS NULL OR sync_state = ''",
+      );
     }
 
     // 3. РџРѕРґРіРѕС‚РѕРІРєР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё (v16).

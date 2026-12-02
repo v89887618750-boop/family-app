@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../chat/chat_sync.dart';
 import '../db/database_helper.dart';
 import '../sync/sync_service.dart';
 import '../utils/app_events.dart';
@@ -34,6 +35,10 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _myMemberSyncId;
   Timer? _timer;
   bool _sending = false;
+
+  /// Сколько сообщений ждут отправки и сколько уже упали.
+  int _pending = 0;
+  int _failed = 0;
 
   static const List<String> _emojis = <String>[
     '😀', '😂', '🥰', '😍', '😘', '🤗', '😎', '🙃',
@@ -75,9 +80,19 @@ class _ChatScreenState extends State<ChatScreen> {
     final myId = await AppSettings.myMemberSyncId();
 
     if (!mounted) return;
+
+    var pending = 0;
+    var failed = 0;
+    for (final row in rows) {
+      if (row['status'] == 'pending') pending++;
+      if (row['status'] == 'failed') failed++;
+    }
+
     setState(() {
       _messages = rows;
       _myMemberSyncId = myId;
+      _pending = pending;
+      _failed = failed;
     });
     _scrollToEnd();
   }
@@ -102,29 +117,31 @@ class _ChatScreenState extends State<ChatScreen> {
     final text = _controller.text.trim();
     if (text.isEmpty || _sending) return;
 
-    setState(() => _sending = true);
+    final author = await AppSettings.myMemberName();
+    final authorSyncId = await AppSettings.myMemberSyncId();
+
+    // Сначала локально: сообщение видно сразу, даже без сети.
+    await ChatSync.enqueue(
+      text: text,
+      authorName: author,
+      authorSyncId: authorSyncId,
+    );
+
+    _controller.clear();
+    await _load();
+
+    // Затем в облако — не держим интерфейс.
+    unawaited(_flushQueue());
+  }
+
+  /// Проталкивает очередь и обновляет подсказку о неудачных отправках.
+  Future<void> _flushQueue({bool retry = false}) async {
     try {
-      final db = await DatabaseHelper.instance.database;
-      final author = await AppSettings.myMemberName();
-      final authorSyncId = await AppSettings.myMemberSyncId();
-
-      await db.insert('messages', <String, dynamic>{
-        'author_name': (author == null || author.isEmpty) ? 'Я' : author,
-        'author_sync_id': authorSyncId,
-        'text': text,
-        'created_at': DateTime.now().toIso8601String(),
-        'kind': 'text',
-      });
-
-      _controller.clear();
-      AppEvents.dataChanged();
-      await _load();
-
-      // Отправляем в облако в фоне, чтобы не держать интерфейс.
-      unawaited(SyncService.autoSync());
-    } finally {
-      if (mounted) setState(() => _sending = false);
+      await ChatSync.flush(includeFailed: retry);
+    } catch (_) {
+      // Без сети сообщения остаются в очереди — это нормальный режим.
     }
+    await _load();
   }
 
   /// Меню вложений: фото из галереи, камера, гифка.
@@ -191,45 +208,23 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       final saved = await File(picked.path).copy(savedPath);
 
-      // 2. Пробуем загрузить в облако, чтобы фото увидели все.
-      //    Ошибку показываем отдельно от записи в базу: сообщение должно
-      //    сохраниться локально, даже если облако недоступно.
-      String? url;
-      String? uploadError;
-      try {
-        url = await SyncService.uploadChatFile(saved);
-      } catch (e) {
-        uploadError = e.toString();
-      }
-
-      // 3. Пишем сообщение в базу.
-      final db = await DatabaseHelper.instance.database;
+      // 2. Кладём в очередь: фото сначала уедет в Storage, затем сообщение
+      //    в облако. Пока этого не случилось, картинка видна с телефона,
+      //    а в карточке стоит статус «часики».
       final author = await AppSettings.myMemberName();
       final authorSyncId = await AppSettings.myMemberSyncId();
       final isGif = extension.toLowerCase() == '.gif';
 
-      await db.insert('messages', <String, dynamic>{
-        'author_name': (author == null || author.isEmpty) ? 'Я' : author,
-        'author_sync_id': authorSyncId,
-        'text': isGif ? '🎞 Гифка' : '📷 Фото',
-        'created_at': DateTime.now().toIso8601String(),
-        'kind': isGif ? 'gif' : 'photo',
-        'photo_url': url,
-        'photo_path': saved.path,
-      });
+      await ChatSync.enqueue(
+        text: isGif ? '🎞 Гифка' : '📷 Фото',
+        photoPath: saved.path,
+        kind: isGif ? 'gif' : 'photo',
+        authorName: author,
+        authorSyncId: authorSyncId,
+      );
 
-      AppEvents.dataChanged();
       await _load();
-      unawaited(SyncService.autoSync());
-
-      if (url == null) {
-        _snack(
-          uploadError != null
-              ? 'Фото сохранено на телефоне. В облако не ушло: $uploadError'
-              : 'Фото сохранено на телефоне, но облако не настроено '
-                  'или вы не вошли в аккаунт.',
-        );
-      }
+      unawaited(_flushQueue());
     } catch (e) {
       _snack('Ошибка при добавлении файла: $e');
     } finally {
@@ -346,14 +341,41 @@ class _ChatScreenState extends State<ChatScreen> {
             if (text.isNotEmpty && (!isMedia || text != '📷 Фото'))
               Text(text, style: const TextStyle(fontSize: 15)),
             const SizedBox(height: 2),
-            Text(
-              _formatTime(row['created_at']),
-              style: const TextStyle(fontSize: 10, color: Colors.grey),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _formatTime(row['created_at']),
+                  style: const TextStyle(fontSize: 10, color: Colors.grey),
+                ),
+                if (isMine) ...[
+                  const SizedBox(width: 4),
+                  _statusIcon(
+                    row['status'] as String?,
+                    () => _flushQueue(retry: true),
+                  ),
+                ],
+              ],
             ),
           ],
         ),
       ),
     );
+  }
+
+  /// Статус исходящего: часики — в очереди, галочка — в облаке,
+  /// красный значок — не ушло, нажатие повторяет отправку.
+  Widget _statusIcon(String? status, VoidCallback onRetry) {
+    if (status == 'pending') {
+      return const Icon(Icons.schedule, size: 12, color: Colors.grey);
+    }
+    if (status == 'failed') {
+      return InkWell(
+        onTap: onRetry,
+        child: const Icon(Icons.error_outline, size: 12, color: Colors.red),
+      );
+    }
+    return const Icon(Icons.check, size: 12, color: Colors.teal);
   }
 
   Widget _emojiBar() {
@@ -418,6 +440,36 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
           ),
           const Divider(height: 1),
+          if (_pending > 0 || _failed > 0)
+            Container(
+              width: double.infinity,
+              color: _failed > 0
+                  ? Colors.red.withOpacity(0.08)
+                  : Colors.amber.withOpacity(0.12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    _failed > 0 ? Icons.error_outline : Icons.cloud_off,
+                    size: 16,
+                    color: _failed > 0 ? Colors.red : Colors.orange.shade800,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _failed > 0
+                          ? 'Не отправлено: $_failed. Проверьте сеть и повторите.'
+                          : 'Ждут отправки: $_pending',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _flushQueue(retry: true),
+                    child: const Text('Повторить'),
+                  ),
+                ],
+              ),
+            ),
           _emojiBar(),
           SafeArea(
             top: false,
