@@ -9,6 +9,7 @@ import '../utils/app_settings.dart';
 import '../widgets/sync_status_banner.dart';
 import '../widgets/weather_card.dart';
 import 'add_edit_screen.dart';
+import 'astro_screen.dart';
 import 'calendar_screen.dart';
 
 /// Главный экран: приветствие, ближайшие праздники, дела на сегодня
@@ -382,6 +383,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     // Заметки — это вкладка №4 (0: Главная, 1: Дела,
                     // 2: Покупки, 3: Семья, 4: Заметки, 5: Настройки).
                     () => widget.onNavigateToTab(4),
+                  ),
+                  _buildQuickAction(
+                    Icons.auto_awesome,
+                    'Астро',
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const AstroScreen(),
+                      ),
+                    ),
                   ),
                 ],
               ),
