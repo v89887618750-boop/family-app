@@ -4,6 +4,7 @@ import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../widgets/who_am_i.dart';
+import '../services/rooms_service.dart';
 import 'room_lock_screen.dart';
 import 'tasks_screen.dart';
 import 'purchases_screen.dart';
@@ -63,7 +64,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (roomSyncId == null || roomSyncId.isEmpty) return;
     if (RoomLock.unlocked) return;
 
-    final hasPin = await AppSettings.hasRoomPin(roomSyncId);
+    final pin = await RoomsService.pinFor(roomSyncId);
+    final hasPin = pin != null;
     if (!hasPin || !mounted) return;
 
     final roomName = await AppSettings.myRoomName() ?? 'Квартира';
@@ -75,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
         fullscreenDialog: true,
         builder: (context) => RoomLockScreen(
           roomSyncId: roomSyncId,
+          pin: pin ?? '',
           roomName: roomName,
         ),
       ),

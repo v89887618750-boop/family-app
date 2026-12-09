@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
+import '../services/rooms_service.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import 'room_lock_screen.dart';
 
-/// Комнаты («квартиры») одной семьи.
+/// Комнаты («квартиры») семьи.
 ///
-/// Дела и покупки принадлежат своей комнате; общие данные (древо,
-/// дни рождения, вишлист, рецепты) видны всем.
+/// Пароль комнаты хранится в самой комнате и синхронизируется: новый телефон,
+/// войдя в аккаунт семьи, всё равно обязан ввести код. Первый, кто создал
+/// комнату, считается её хозяином: он задаёт код, может посмотреть его
+/// («глаз») и удалить пустую комнату.
 class RoomsScreen extends StatefulWidget {
   const RoomsScreen({super.key});
 
@@ -17,9 +20,9 @@ class RoomsScreen extends StatefulWidget {
 }
 
 class _RoomsScreenState extends State<RoomsScreen> {
-  List<Map<String, dynamic>> _rooms = [];
+  List<Map<String, dynamic>> _rooms = <Map<String, dynamic>>[];
   String? _currentRoomSyncId;
-  Set<String> _lockedRooms = <String>{};
+  String? _myMemberSyncId;
   bool _loading = true;
 
   @override
@@ -32,71 +35,95 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final db = await DatabaseHelper.instance.database;
     final rooms = await db.query('rooms', orderBy: 'id ASC');
     final current = await AppSettings.myRoomSyncId();
-
-    final locked = <String>{};
-    for (final room in rooms) {
-      final syncId = room['sync_id'] as String?;
-      if (syncId != null && await AppSettings.hasRoomPin(syncId)) {
-        locked.add(syncId);
-      }
-    }
+    final myMember = await AppSettings.myMemberSyncId();
 
     if (!mounted) return;
     setState(() {
       _rooms = rooms;
       _currentRoomSyncId = current;
-      _lockedRooms = locked;
+      _myMemberSyncId = myMember;
       _loading = false;
     });
   }
 
-  Future<bool> _unlockIfNeeded(Map<String, dynamic> room) async {
-    final syncId = room['sync_id'] as String?;
-    if (syncId == null) return true;
-    if (!_lockedRooms.contains(syncId)) return true;
+  bool _isCreator(Map<String, dynamic> room) {
+    final createdBy = (room['created_by'] as String?) ?? '';
+    // Старые комнаты без автора считаем «своими» — иначе некому задать код.
+    if (createdBy.isEmpty) return true;
+    final me = _myMemberSyncId ?? '';
+    if (me.isEmpty) return true;
+    return createdBy == me;
+  }
 
-    final ok = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => RoomLockScreen(
-          roomSyncId: syncId,
-          roomName: (room['name'] as String?) ?? 'Комната',
-        ),
-      ),
-    );
-    return ok == true;
+  String? _pinOf(Map<String, dynamic> room) {
+    final pin = (room['pin'] as String?)?.trim();
+    return (pin == null || pin.isEmpty) ? null : pin;
   }
 
   Future<void> _selectRoom(Map<String, dynamic> room) async {
-    if (!await _unlockIfNeeded(room)) return;
-    if (!mounted) return;
+    final syncId = room['sync_id'] as String?;
+    final pin = _pinOf(room);
 
-    await AppSettings.setMyRoom(
-      room['sync_id'] as String?,
-      (room['name'] as String?) ?? '',
-    );
+    if (pin != null) {
+      final ok = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => RoomLockScreen(
+            roomSyncId: syncId ?? '',
+            roomName: (room['name'] as String?) ?? 'Комната',
+            pin: pin,
+          ),
+        ),
+      );
+      if (ok != true) return;
+    }
+
+    if (!mounted) return;
+    await AppSettings.setMyRoom(syncId, (room['name'] as String?) ?? '');
     AppEvents.dataChanged();
     if (!mounted) return;
-    setState(() => _currentRoomSyncId = room['sync_id'] as String?);
+    setState(() => _currentRoomSyncId = syncId);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Комната: ${room['name']}')),
     );
   }
 
   Future<void> _createRoom() async {
-    final controller = TextEditingController();
+    final nameController = TextEditingController();
+    final pinController = TextEditingController();
+
     final created = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Новая комната'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Название',
-            hintText: 'Например: Волковы, Москва',
-            border: OutlineInputBorder(),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Название',
+                  hintText: 'Например: Волковы, Москва',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pinController,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Код (необязательно)',
+                  helperText:
+                      '4 цифры — их нужно будет вводить на других телефонах',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
@@ -113,13 +140,28 @@ class _RoomsScreenState extends State<RoomsScreen> {
     );
 
     if (created != true) return;
-    final name = controller.text.trim();
+    final name = nameController.text.trim();
     if (name.isEmpty) return;
 
+    final pin = pinController.text.trim();
+    if (pin.isNotEmpty && (pin.length != 4 || int.tryParse(pin) == null)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Код — ровно 4 цифры или оставьте пустым')),
+      );
+      return;
+    }
+
     final db = await DatabaseHelper.instance.database;
-    final id = await db.insert('rooms', <String, dynamic>{'name': name});
-    final rows = await db.query('rooms', where: 'id = ?', whereArgs: [id]);
-    if (rows.isEmpty) return;
+    final memberSyncId = await AppSettings.myMemberSyncId();
+    final id = await db.insert('rooms', <String, dynamic>{
+      'name': name,
+      'pin': pin.isEmpty ? null : pin,
+      'created_by': memberSyncId,
+    });
+    final rows =
+        await db.query('rooms', where: 'id = ?', whereArgs: <Object?>[id]);
+    if (rows.isEmpty || !mounted) return;
 
     await _selectRoom(rows.first);
     await _load();
@@ -162,7 +204,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
       'rooms',
       <String, dynamic>{'name': name},
       where: 'id = ?',
-      whereArgs: [room['id']],
+      whereArgs: <Object?>[room['id']],
     );
 
     if (_currentRoomSyncId == room['sync_id']) {
@@ -172,12 +214,21 @@ class _RoomsScreenState extends State<RoomsScreen> {
     await _load();
   }
 
-  /// Код (пароль) комнаты: 4 цифры.
+  /// Установка/смена/снятие кода комнаты (только для создателя).
   Future<void> _managePin(Map<String, dynamic> room) async {
     final syncId = room['sync_id'] as String?;
     if (syncId == null) return;
 
-    final hasPin = _lockedRooms.contains(syncId);
+    if (!_isCreator(room)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Код комнаты задаёт её создатель — попросите у него'),
+        ),
+      );
+      return;
+    }
+
+    final hasPin = _pinOf(room) != null;
     final controller = TextEditingController();
 
     final action = await showDialog<String>(
@@ -191,8 +242,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
               hasPin
                   ? 'Комната «${room['name']}» открывается по коду. '
                       'Можно сменить код или снять его.'
-                  : 'Придумайте 4 цифры — их нужно будет вводить при входе '
-                      'в приложение и при переключении на эту комнату.',
+                  : 'Придумайте 4 цифры — их нужно будет вводить на всех '
+                      'телефонах семьи при входе в эту комнату.',
               style: const TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -218,10 +269,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
           if (hasPin)
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, 'remove'),
-              child: const Text(
-                'Снять код',
-                style: TextStyle(color: Colors.red),
-              ),
+              child:
+                  const Text('Снять код', style: TextStyle(color: Colors.red)),
             ),
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogContext, 'save'),
@@ -232,7 +281,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
     );
 
     if (action == 'remove') {
-      await AppSettings.setRoomPin(syncId, null);
+      await RoomsService.setPin(syncId, null);
+      AppEvents.dataChanged();
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -252,11 +302,126 @@ class _RoomsScreenState extends State<RoomsScreen> {
       return;
     }
 
-    await AppSettings.setRoomPin(syncId, pin);
+    await RoomsService.setPin(syncId, pin, createdBy: _myMemberSyncId);
+    AppEvents.dataChanged();
     await _load();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Код установлен')),
+      const SnackBar(
+        content: Text('Код установлен — передайте его своим домашним'),
+      ),
+    );
+  }
+
+  /// «Глаз»: показать код создателю комнаты.
+  Future<void> _showPin(Map<String, dynamic> room) async {
+    final pin = _pinOf(room);
+    if (pin == null) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Код комнаты'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SelectableText(
+              pin,
+              style: const TextStyle(
+                fontSize: 32,
+                letterSpacing: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Передайте код своим домашним — они введут его на своих '
+              'телефонах, чтобы войти в эту комнату.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteRoom(Map<String, dynamic> room) async {
+    final syncId = room['sync_id'] as String?;
+    if (syncId == null) return;
+
+    final count = await RoomsService.itemsCount(syncId);
+    if (!mounted) return;
+
+    if (count > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Комнату нельзя удалить: в ней $count записей. '
+            'Сначала перенесите или удалите их.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить комнату?'),
+        content: Text(
+          'Комната «${room['name']}» пуста. Удалить её у всех в семье?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final deleted = await RoomsService.deleteIfEmpty(syncId);
+    if (!deleted) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('В комнате появились записи — удаление отменено'),
+        ),
+      );
+      return;
+    }
+
+    final wasCurrent = _currentRoomSyncId == syncId;
+    if (wasCurrent) {
+      await AppSettings.setMyRoom(null, null);
+    }
+    AppEvents.dataChanged();
+    await _load();
+
+    if (wasCurrent && _rooms.isNotEmpty) {
+      final first = _rooms.first;
+      await AppSettings.setMyRoom(
+        first['sync_id'] as String?,
+        (first['name'] as String?) ?? '',
+      );
+      await _load();
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Комната удалена')),
     );
   }
 
@@ -275,10 +440,17 @@ class _RoomsScreenState extends State<RoomsScreen> {
                   'рецепты — всей семье.',
                   style: TextStyle(fontSize: 13, color: Colors.grey),
                 ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Код комнаты задаёт её создатель. Он же видит код («глаз») '
+                  'и передаёт его домашним.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
                 const SizedBox(height: 16),
                 ..._rooms.map((room) {
                   final isCurrent = _currentRoomSyncId == room['sync_id'];
-                  final locked = _lockedRooms.contains(room['sync_id']);
+                  final pin = _pinOf(room);
+                  final creator = _isCreator(room);
 
                   return Card(
                     color: isCurrent ? Colors.teal.shade50 : null,
@@ -296,26 +468,48 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       ),
                       subtitle: Text(
                         isCurrent
-                            ? 'Эта комната'
-                            : (locked
+                            ? 'Вы здесь'
+                            : (pin != null
                                 ? 'Закрыта кодом'
                                 : 'Нажмите, чтобы перейти'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: pin != null ? Colors.teal : Colors.grey,
+                        ),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (pin != null && creator)
+                            IconButton(
+                              tooltip: 'Показать код',
+                              icon: const Icon(
+                                Icons.visibility,
+                                color: Colors.teal,
+                              ),
+                              onPressed: () => _showPin(room),
+                            ),
                           IconButton(
-                            tooltip: locked ? 'Сменить код' : 'Поставить код',
+                            tooltip: creator
+                                ? (pin == null ? 'Поставить код' : 'Сменить код')
+                                : 'Код задаёт создатель',
                             icon: Icon(
-                              locked ? Icons.lock : Icons.lock_open,
-                              color: locked ? Colors.teal : Colors.grey,
+                              pin == null ? Icons.lock_open : Icons.lock,
+                              color: creator
+                                  ? (pin == null ? Colors.grey : Colors.teal)
+                                  : Colors.grey,
                             ),
                             onPressed: () => _managePin(room),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.edit, color: Colors.blue),
                             tooltip: 'Переименовать',
+                            icon: const Icon(Icons.edit, color: Colors.blue),
                             onPressed: () => _renameRoom(room),
+                          ),
+                          IconButton(
+                            tooltip: 'Удалить (если пусто)',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _deleteRoom(room),
                           ),
                         ],
                       ),

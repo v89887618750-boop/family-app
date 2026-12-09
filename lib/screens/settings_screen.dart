@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -193,6 +193,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       _showMessage(e.message, isError: true);
     }
+  }
+
+  /// Сворачиваемая секция настроек: компактно и не занимает весь экран.
+  Widget _section({
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+  }) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(fontSize: 12, color: Colors.grey),
+        ),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        children: children,
+      ),
+    );
   }
 
   Future<void> _loadPrefs() async {
@@ -683,64 +709,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _clearCompletedPurchases,
           ),
           const Divider(),
-          const ListTile(
-            title: Text(
-              'Категории',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-            subtitle: Text('Используются в делах и покупках'),
-          ),
-          if (_categories.isEmpty)
-            const ListTile(
-              title: Text('Категорий нет', style: TextStyle(color: Colors.grey)),
-            ),
-          ..._categories.map((cat) {
-            final name = cat['name'] as String? ?? '';
-            final hidden = _hiddenCategories.contains(name);
-            return ListTile(
-              leading: Icon(
-                hidden ? Icons.label_off_outlined : Icons.label_outline,
-                color: hidden ? Colors.grey : Colors.teal,
-              ),
-              title: Text(
-                name,
-                style: TextStyle(
-                  color: hidden ? Colors.grey : null,
-                  fontStyle: hidden ? FontStyle.italic : null,
+          _section(
+            title: 'Категории',
+            subtitle: 'Справочник для дел и покупок',
+            children: [
+              if (_categories.isEmpty)
+                const ListTile(
+                  title:
+                      Text('Категорий нет', style: TextStyle(color: Colors.grey)),
                 ),
-              ),
-              subtitle: hidden
-                  ? const Text('Скрыта в выпадающих списках')
-                  : null,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      hidden ? Icons.visibility_off : Icons.visibility,
-                      color: hidden ? Colors.grey : Colors.teal,
+              ..._categories.map((cat) {
+                final name = cat['name'] as String? ?? '';
+                final hidden = _hiddenCategories.contains(name);
+                return ListTile(
+                  leading: Icon(
+                    hidden ? Icons.label_off_outlined : Icons.label_outline,
+                    color: hidden ? Colors.grey : Colors.teal,
+                  ),
+                  title: Text(
+                    name,
+                    style: TextStyle(
+                      color: hidden ? Colors.grey : null,
+                      fontStyle: hidden ? FontStyle.italic : null,
                     ),
-                    tooltip: hidden ? 'Показать' : 'Скрыть',
-                    onPressed: () => _toggleCategoryHidden(name, !hidden),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.edit, color: Colors.blue),
-                    tooltip: 'Переименовать',
-                    onPressed: () => _showCategoryDialog(category: cat),
+                  subtitle: hidden
+                      ? const Text('Скрыта в выпадающих списках')
+                      : null,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: Icon(
+                          hidden ? Icons.visibility_off : Icons.visibility,
+                          color: hidden ? Colors.grey : Colors.teal,
+                        ),
+                        tooltip: hidden ? 'Показать' : 'Скрыть',
+                        onPressed: () => _toggleCategoryHidden(name, !hidden),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.edit, color: Colors.blue),
+                        tooltip: 'Переименовать',
+                        onPressed: () => _showCategoryDialog(category: cat),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete, color: Colors.red),
+                        tooltip: 'Удалить',
+                        onPressed: () => _deleteCategory(cat),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete, color: Colors.red),
-                    tooltip: 'Удалить',
-                    onPressed: () => _deleteCategory(cat),
-                  ),
-                ],
+                );
+              }),
+              ListTile(
+                leading: const Icon(Icons.add, color: Colors.green),
+                title: const Text('Добавить категорию'),
+                onTap: () => _showCategoryDialog(),
               ),
-            );
-          }),
-          ListTile(
-            leading: const Icon(Icons.add, color: Colors.green),
-            title: const Text('Добавить категорию'),
-            onTap: () => _showCategoryDialog(),
+            ],
           ),
           const Divider(),
           const ListTile(
@@ -788,77 +814,77 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           const Divider(),
-          const ListTile(
-            title: Text(
-              'Профиль',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.person, color: Colors.teal),
-            title: Text(
-              _profileName.isEmpty ? 'Профиль не заполнен' : _profileName,
-            ),
-            subtitle: const Text('Нажмите, чтобы изменить имя, дату и фото'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openProfile,
-          ),
-          ListTile(
-            leading: const Icon(Icons.badge_outlined, color: Colors.teal),
-            title: const Text('Я в семье'),
-            subtitle: Text(
-              _myMemberName == null || _myMemberName!.isEmpty
-                  ? 'Не выбрано — нажмите, чтобы указать себя в древе'
-                  : _myMemberName!,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _pickMe,
-          ),
-          ListTile(
-            leading: const Icon(Icons.home_outlined, color: Colors.teal),
-            title: const Text('Комната'),
-            subtitle: Text(
-              _roomName == null || _roomName!.isEmpty
-                  ? 'Не выбрана — нажмите, чтобы создать или выбрать'
-                  : _roomName!,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openRooms,
-          ),
-          const Divider(),
-          const Divider(),
-          const ListTile(
-            title: Text(
-              'Диагностика',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-          ),
-          if (!StartupLog.hasProblems)
-            const ListTile(
-              leading: Icon(Icons.check_circle, color: Colors.teal),
-              title: Text('Ошибок запуска нет'),
-              subtitle: Text('Приложение стартовало без сбоев'),
-            )
-          else
-            ...StartupLog.messages.map(
-              (message) => ListTile(
-                leading: const Icon(Icons.error_outline, color: Colors.red),
-                title: const Text(
-                  'Ошибка запуска',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+          _section(
+            title: 'Профиль',
+            subtitle: 'Имя, «я в семье» и комната',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.person, color: Colors.teal),
+                title: Text(
+                  _profileName.isEmpty ? 'Профиль не заполнен' : _profileName,
                 ),
-                subtitle: SelectableText(message),
+                subtitle: const Text('Нажмите, чтобы изменить имя, дату и фото'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _openProfile,
               ),
-            ),
-          const ListTile(
-            leading: Icon(Icons.storage, color: Colors.blue),
-            title: Text('Версия схемы базы данных'),
-            subtitle: Text('16'),
+              ListTile(
+                leading: const Icon(Icons.badge_outlined, color: Colors.teal),
+                title: const Text('Я в семье'),
+                subtitle: Text(
+                  _myMemberName == null || _myMemberName!.isEmpty
+                      ? 'Не выбрано — нажмите, чтобы указать себя в древе'
+                      : _myMemberName!,
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _pickMe,
+              ),
+              ListTile(
+                leading: const Icon(Icons.home_outlined, color: Colors.teal),
+                title: const Text('Комната'),
+                subtitle: Text(
+                  _roomName == null || _roomName!.isEmpty
+                      ? 'Не выбрана — нажмите, чтобы создать или выбрать'
+                      : _roomName!,
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _openRooms,
+              ),
+            ],
           ),
-          const ListTile(
-            leading: Icon(Icons.build, color: Colors.grey),
-            title: Text('Сборка'),
-            subtitle: Text(BuildInfo.tag),
+          const SizedBox(height: 8),
+          _section(
+            title: 'Диагностика',
+            subtitle: 'Ошибки запуска, версия схемы, сборка',
+            children: [
+              if (!StartupLog.hasProblems)
+                const ListTile(
+                  leading: Icon(Icons.check_circle, color: Colors.teal),
+                  title: Text('Ошибок запуска нет'),
+                  subtitle: Text('Приложение стартовало без сбоев'),
+                )
+              else
+                ...StartupLog.messages.map(
+                  (message) => ListTile(
+                    leading:
+                        const Icon(Icons.error_outline, color: Colors.red),
+                    title: const Text(
+                      'Ошибка запуска',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: SelectableText(message),
+                  ),
+                ),
+              const ListTile(
+                leading: Icon(Icons.storage, color: Colors.blue),
+                title: Text('Версия схемы базы данных'),
+                subtitle: Text('24'),
+              ),
+              const ListTile(
+                leading: Icon(Icons.build, color: Colors.grey),
+                title: Text('Сборка'),
+                subtitle: Text(BuildInfo.tag),
+              ),
+            ],
           ),
           const Divider(),
           const ListTile(

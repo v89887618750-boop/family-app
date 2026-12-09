@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../utils/app_settings.dart';
 import '../sync/sync_service.dart';
 
 /// Состояние разблокировки комнаты на текущий запуск приложения.
@@ -17,11 +16,15 @@ class RoomLockScreen extends StatefulWidget {
     super.key,
     required this.roomSyncId,
     required this.roomName,
+    required this.pin,
     this.popOnSuccess = true,
   });
 
   final String roomSyncId;
   final String roomName;
+
+  /// Код комнаты из облака: одинаковый на всех телефонах семьи.
+  final String pin;
   final bool popOnSuccess;
 
   @override
@@ -44,7 +47,7 @@ class _RoomLockScreenState extends State<RoomLockScreen> {
     if (_entered.length < 4) return;
 
     setState(() => _checking = true);
-    final ok = await AppSettings.checkRoomPin(widget.roomSyncId, _entered);
+    final ok = _entered == widget.pin;
 
     if (!mounted) return;
     if (ok) {
@@ -127,7 +130,6 @@ class _RoomLockScreenState extends State<RoomLockScreen> {
         throw const SyncException('Введите e-mail и пароль семьи');
       }
       await SyncService.signIn(email, password);
-      await AppSettings.setRoomPin(widget.roomSyncId, null);
       RoomLock.unlocked = true;
 
       if (!mounted) return;

@@ -16,6 +16,7 @@ Map<int, int> computeGenerations({
   required Iterable<int> ids,
   required Map<int, List<int>> parentsOf,
   required Map<int, List<int>> spouseOf,
+  bool retryWithoutSpouses = true,
 }) {
   final generations = <int, int>{for (final id in ids) id: 0};
   if (generations.isEmpty) return generations;
@@ -63,6 +64,21 @@ Map<int, int> computeGenerations({
   final limit = generations.length;
   for (final id in generations.keys.toList()) {
     if ((generations[id] ?? 0) > limit) generations[id] = 0;
+  }
+
+  // Защита от «одной линии»: цепочка супружеских связей может выровнять все
+  // поколения в одно, и древо схлопывается в ряд (так было на Redmi Note 7,
+  // где часть связей пришла цепочкой). Тогда считаем только по родителям —
+  // структура снова делится на поколения.
+  if (retryWithoutSpouses &&
+      parentsOf.isNotEmpty &&
+      generations.values.toSet().length <= 1) {
+    return computeGenerations(
+      ids: ids,
+      parentsOf: parentsOf,
+      spouseOf: const <int, List<int>>{},
+      retryWithoutSpouses: false,
+    );
   }
 
   return generations;

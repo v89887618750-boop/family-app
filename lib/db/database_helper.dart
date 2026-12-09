@@ -23,7 +23,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 23;
+  static const int _dbVersion = 24;
   static const String _dbName = 'family_lists.db';
 
   /// РўР°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹Рµ СѓС‡Р°СЃС‚РІСѓСЋС‚ РІ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
@@ -217,6 +217,8 @@ class DatabaseHelper {
       CREATE TABLE IF NOT EXISTS rooms (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
+        pin TEXT,
+        created_by TEXT,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -718,6 +720,7 @@ class DatabaseHelper {
     await _ensureColumn(db, 'tasks', 'due_date', 'TEXT');
     await _ensureColumn(db, 'tasks', 'due_time', 'TEXT');
     await _ensureColumn(db, 'tasks', 'reading_value', 'TEXT');
+
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);
@@ -810,6 +813,12 @@ class DatabaseHelper {
     }
 
     // 3. РџРѕРґРіРѕС‚РѕРІРєР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё (v16).
+    if (oldVersion < 24) {
+      // v24: код комнаты и её создатель хранятся в облаке, а не на телефоне.
+      await _ensureColumn(db, 'rooms', 'pin', 'TEXT');
+      await _ensureColumn(db, 'rooms', 'created_by', 'TEXT');
+    }
+
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);

@@ -19,6 +19,27 @@ void main() {
       expect(levels[3], 2);
     });
 
+    test('цепочка супругов не схлопывает древо в одну линию', () {
+      // Супруг(а) ребёнка связывает всех в одну цепочку: если выравнивать
+      // только по супругам, все окажутся в поколении 0.
+      final levels = computeGenerations(
+        ids: <int>[1, 2, 3, 4],
+        parentsOf: <int, List<int>>{
+          2: <int>[1],
+          3: <int>[2],
+        },
+        spouseOf: <int, List<int>>{
+          1: <int>[2],
+          2: <int>[1, 3],
+          3: <int>[2, 4],
+          4: <int>[3],
+        },
+      );
+
+      expect(levels[2], 1);
+      expect(levels[3], greaterThan(levels[2]!));
+      expect(levels.values.toSet().length, greaterThan(1));
+    });
     test('супруги оказываются на одном уровне', () {
       final levels = computeGenerations(
         ids: <int>[1, 2, 3],
