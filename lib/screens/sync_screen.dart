@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../services/family_service.dart';
 import '../sync/sync_service.dart';
 import '../widgets/who_am_i.dart';
 
@@ -18,6 +20,105 @@ class _SyncScreenState extends State<SyncScreen> {
   bool _busy = false;
   bool _isError = false;
   String? _status;
+
+  FamilyInfo? _family;
+  bool _familyLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFamily();
+  }
+
+  Future<void> _loadFamily() async {
+    if (!SyncService.isSignedIn) {
+      if (mounted) setState(() => _familyLoading = false);
+      return;
+    }
+    final info = await FamilyService.current(refresh: true);
+    if (!mounted) return;
+    setState(() {
+      _family = info;
+      _familyLoading = false;
+    });
+  }
+
+  Future<void> _createFamily() async {
+    final controller = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Создать семью'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Название семьи',
+            hintText: 'Например: Ивановы',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Создать'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    await _run(() async {
+      final info = await FamilyService.create(controller.text);
+      if (!mounted) return;
+      setState(() => _family = info);
+      setState(() => _status =
+          'Семья создана. Код приглашения: ${info.inviteCode}');
+    });
+  }
+
+  Future<void> _joinFamily() async {
+    final controller = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Вступить в семью'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'Код приглашения',
+            hintText: 'A1B2C3D4',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Вступить'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    await _run(() async {
+      final info = await FamilyService.join(controller.text);
+      if (!mounted) return;
+      setState(() => _family = info);
+      setState(() => _status = 'Вы в семье «${info.name}»');
+    });
+  }
 
   @override
   void dispose() {
@@ -59,6 +160,7 @@ class _SyncScreenState extends State<SyncScreen> {
         setState(() => _status = 'Вход выполнен. Теперь нажмите «Синхронизировать».');
 
         // Спросим, кто это из членов семьи — чтобы не создавать дубль.
+        _loadFamily();
         await askWhoAmI(context);
       });
 
@@ -76,6 +178,7 @@ class _SyncScreenState extends State<SyncScreen> {
             'их нужно ввести на остальных телефонах.');
 
         // Спросим, кто это из членов семьи.
+        _loadFamily();
         await askWhoAmI(context);
       });
 
@@ -108,6 +211,8 @@ class _SyncScreenState extends State<SyncScreen> {
 
     await _run(() async {
       await SyncService.signOut();
+      await FamilyService.clearCache();
+      if (mounted) setState(() { _family = null; _familyLoading = false; });
       if (!mounted) return;
       setState(() => _status =
           'Вы вышли из семьи. Данные остались на устройстве.');
@@ -341,6 +446,8 @@ class _SyncScreenState extends State<SyncScreen> {
             subtitle: const Text('Аккаунт семьи'),
           ),
         ),
+        const SizedBox(height: 12),
+        _buildFamilyCard(),
         const SizedBox(height: 16),
         ElevatedButton.icon(
           icon: const Icon(Icons.sync),
@@ -381,6 +488,136 @@ class _SyncScreenState extends State<SyncScreen> {
           style: TextStyle(fontSize: 12, color: Colors.grey),
         ),
       ],
+    );
+  }
+
+  /// Семья: код приглашения, создание и вступление.
+  Widget _buildFamilyCard() {
+    if (_familyLoading) {
+      return const Card(
+        child: ListTile(
+          leading: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          title: Text('Загружаем семью…'),
+        ),
+      );
+    }
+
+    final family = _family;
+    if (family == null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Семья',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Создайте семью и передайте код родным — они увидят древо, '
+                'дни рождения и вишлисты. Дела и покупки останутся личными.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.group_add),
+                      label: const Text('Создать семью'),
+                      onPressed: _busy ? null : _createFamily,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.login),
+                      label: const Text('Вступить по коду'),
+                      onPressed: _busy ? null : _joinFamily,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.diversity_3, color: Colors.teal),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    family.name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                Chip(
+                  label: Text(
+                    family.isOwner ? 'владелец' : 'участник',
+                    style: const TextStyle(fontSize: 10),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Код приглашения',
+              style: TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    family.inviteCode.isEmpty ? '—' : family.inviteCode,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      letterSpacing: 4,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Скопировать код',
+                  icon: const Icon(Icons.copy, size: 20),
+                  onPressed: family.inviteCode.isEmpty
+                      ? null
+                      : () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: family.inviteCode),
+                          );
+                          if (!mounted) return;
+                          setState(() => _status = 'Код скопирован');
+                        },
+                ),
+              ],
+            ),
+            const Text(
+              'Передайте код родным: они создадут свой аккаунт и вступят. '
+              'Древо и праздники — общие, дела и покупки — только ваши.',
+              style: TextStyle(fontSize: 11.5, color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

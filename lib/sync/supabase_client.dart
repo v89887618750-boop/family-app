@@ -348,6 +348,37 @@ class SupabaseClient {
   // ---------------------------------------------------------------------------
 
   /// Читает строки и проверяет, что пришёл именно список объектов.
+  /// Вызов серверной функции (PostgREST RPC).
+  ///
+  /// Используется для семей: `create_family`, `join_family`, `my_family`.
+  /// Возвращает распакованный JSON (`List` или `Map`).
+  Future<dynamic> rpc(
+    String function, [
+    Map<String, dynamic> params = const <String, dynamic>{},
+  ]) async {
+    final response = await _request(
+      'POST',
+      '/rest/v1/rpc/$function',
+      body: params,
+    );
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _errorFrom(response, action: 'Не удалось выполнить $function');
+    }
+
+    if (response.body.trim().isEmpty) return null;
+
+    try {
+      return jsonDecode(response.body);
+    } catch (e) {
+      throw SupabaseException(
+        'Сервер вернул не JSON в ответ на $function',
+        kind: SupabaseErrorKind.invalidData,
+        details: e.toString(),
+      );
+    }
+  }
+
   Future<List<Map<String, dynamic>>> selectRows(
     String path, {
     Map<String, String>? query,

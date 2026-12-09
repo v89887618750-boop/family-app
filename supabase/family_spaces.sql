@@ -353,6 +353,20 @@ grant execute on function public.join_family(text)       to authenticated;
 grant execute on function public.create_personal_space() to authenticated;
 
 -- ---------------------------------------------------------------------
+-- Текущая семья пользователя: одна строка (id, name, invite_code, role).
+create or replace function public.my_family()
+returns table (id uuid, name text, invite_code text, role text)
+language sql security definer set search_path = public
+as $$
+  select f.id, f.name, f.invite_code, m.role
+    from public.family_members m
+    join public.families f on f.id = m.family_id
+   where m.user_id = auth.uid()
+   order by f.created_at
+   limit 1;
+$$;
+
+grant execute on function public.my_family() to authenticated;
 -- 6. Проверка
 -- ---------------------------------------------------------------------
 select table_name, visibility, count(*) as rows
