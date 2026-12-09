@@ -8,7 +8,6 @@ import '../utils/app_settings.dart';
 import '../widgets/sync_status_banner.dart';
 import '../widgets/weather_card.dart';
 import '../widgets/family_header.dart';
-import 'add_edit_screen.dart';
 import 'astro_screen.dart';
 import 'compatibility_screen.dart';
 import 'gifts_screen.dart';
@@ -38,7 +37,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String? _userPhoto;
   List<Map<String, dynamic>> _todayTasks = [];
   List<_BirthdayItem> _upcomingBirthdays = [];
-  List<String> _categories = [];
 
   @override
   void initState() {
@@ -82,7 +80,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _userName = prefs.getString('my_name') ?? 'Семьянин';
       _userPhoto = prefs.getString('my_photo');
       _todayTasks = taskMaps;
-      _categories = catMaps.map((e) => e['name'] as String).toList();
       _upcomingBirthdays = _buildUpcomingBirthdays(bdayMaps);
     });
   }

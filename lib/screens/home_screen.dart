@@ -302,7 +302,7 @@ class _PillNav extends StatelessWidget {
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Icon(
-                        _items[i].\$1,
+                        _items[i].$1,
                         size: 22,
                         color: selected == i
                             ? scheme.primary
@@ -313,7 +313,7 @@ class _PillNav extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _items[i].\$2,
+                      _items[i].$2,
                       style: TextStyle(
                         fontSize: 9.5,
                         fontWeight: selected == i
