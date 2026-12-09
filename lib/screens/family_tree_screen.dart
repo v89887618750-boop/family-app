@@ -1227,13 +1227,16 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
     final children = _layout?.children[person.id] ?? const <String>[];
 
     showModalBottomSheet(
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

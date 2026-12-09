@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -19,7 +21,7 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  static const Duration _duration = Duration(seconds: 5);
+  static const Duration _duration = Duration(seconds: 4);
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -98,6 +100,33 @@ class _SplashScreenState extends State<SplashScreen>
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
+                        // Солнце над деревом: лучи медленно вращаются.
+                        Positioned(
+                          top: -4,
+                          left: 0,
+                          right: 0,
+                          child: AnimatedBuilder(
+                            animation: _controller,
+                            builder: (context, _) {
+                              final double appear =
+                                  (_controller.value / 0.22).clamp(0.0, 1.0);
+                              return Opacity(
+                                opacity: appear,
+                                child: SizedBox(
+                                  height: 54,
+                                  child: CustomPaint(
+                                    painter: _SunPainter(
+                                      rotation: _controller.value * 6.0,
+                                      color: isDark
+                                          ? const Color(0xFFFFC46B)
+                                          : const Color(0xFFF4B740),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
                         Positioned.fill(
                           child: AnimatedBuilder(
                             animation: _growth,
@@ -166,7 +195,7 @@ class _SplashScreenState extends State<SplashScreen>
                         child: Transform.translate(
                           offset: Offset(0, 12 * (1 - _title.value)),
                           child: Text(
-                            'family lists',
+                            'Family Lists',
                             style: TextStyle(
                               fontSize: 30,
                               fontWeight: FontWeight.w800,
@@ -235,4 +264,50 @@ class _LeafIcon extends StatelessWidget {
       child: Icon(glyph.icon, size: 18, color: iconColor),
     );
   }
+}
+
+/// Солнце: круг и лучи, которые медленно вращаются.
+class _SunPainter extends CustomPainter {
+  _SunPainter({required this.rotation, required this.color});
+
+  final double rotation;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.height * 0.21;
+
+    canvas.drawCircle(
+      center,
+      radius * 1.9,
+      Paint()
+        ..color = color.withOpacity(0.18)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+    );
+    canvas.drawCircle(center, radius, Paint()..color = color);
+
+    final rayPaint = Paint()
+      ..color = color.withOpacity(0.8)
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < 12; i++) {
+      final angle = rotation + i * (3.14159265 / 6);
+      final inner = Offset(
+        center.dx + radius * 1.55 * math.cos(angle),
+        center.dy + radius * 1.55 * math.sin(angle),
+      );
+      final outer = Offset(
+        center.dx + radius * 2.05 * math.cos(angle),
+        center.dy + radius * 2.05 * math.sin(angle),
+      );
+      canvas.drawLine(inner, outer, rayPaint);
+    }
+  }
+
+
+  @override
+  bool shouldRepaint(covariant _SunPainter oldDelegate) =>
+      oldDelegate.rotation != rotation || oldDelegate.color != color;
 }

@@ -10,6 +10,8 @@ import '../widgets/weather_card.dart';
 import '../widgets/family_header.dart';
 import 'add_edit_screen.dart';
 import 'astro_screen.dart';
+import 'compatibility_screen.dart';
+import 'gifts_screen.dart';
 import 'calendar_screen.dart';
 
 /// Главный экран: приветствие, ближайшие праздники, дела на сегодня
@@ -168,46 +170,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await _loadData();
   }
 
-  Future<void> _openAddEdit(String type) async {
-    if (_categories.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Сначала добавьте категорию в настройках')),
-      );
-      return;
-    }
-
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            AddEditScreen(type: type, categories: _categories),
-      ),
-    );
-    if (result == true) {
-      await _loadData();
-    }
-  }
-
-  Widget _buildQuickAction(IconData icon, String label, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          children: [
-            CircleAvatar(
-              radius: 25,
-              backgroundColor: Colors.teal.shade100,
-              child: Icon(icon, color: Colors.teal),
-            ),
-            const SizedBox(height: 4),
-            Text(label, style: const TextStyle(fontSize: 12)),
-          ],
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -227,7 +189,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               // Погода сейчас (город задаётся в настройках, кэш 30 минут).
               const WeatherCard(),
               const SizedBox(height: 8),
-              // Шапка «Наша семья»: дерево с аватарами и градиент.
+              // Шапка «Наша семья»: дерево с разделами в кружках.
               FamilyHeader(
                 greeting: 'Добро пожаловать!',
                 firstName: firstName,
@@ -241,6 +203,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   );
                 },
                 onSettings: widget.onOpenSettings,
+                onFamilyTap: () => widget.onNavigateToTab(3),
+                actions: <FamilyTreeAction>[
+                  FamilyTreeAction(
+                    icon: Icons.family_restroom,
+                    label: 'Семья',
+                    onTap: () => widget.onNavigateToTab(3),
+                  ),
+                  FamilyTreeAction(
+                    icon: Icons.calendar_month,
+                    label: 'Календарь',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const CalendarScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  FamilyTreeAction(
+                    icon: Icons.auto_awesome,
+                    label: 'Астро',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const AstroScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  FamilyTreeAction(
+                    icon: Icons.favorite,
+                    label: 'Совместимость',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const CompatibilityScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  FamilyTreeAction(
+                    icon: Icons.check_circle,
+                    label: 'Дела',
+                    onTap: () => widget.onNavigateToTab(1),
+                  ),
+                  FamilyTreeAction(
+                    icon: Icons.shopping_cart,
+                    label: 'Покупки',
+                    onTap: () => widget.onNavigateToTab(2),
+                  ),
+                  FamilyTreeAction(
+                    icon: Icons.card_giftcard,
+                    label: 'Вишлисты',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const GiftsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  FamilyTreeAction(
+                    icon: Icons.sticky_note_2,
+                    label: 'Заметки',
+                    onTap: () => widget.onNavigateToTab(4),
+                  ),
+                ],
               ),
               const SizedBox(height: 20),
 
@@ -308,52 +341,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
               const SizedBox(height: 24),
-
-              // Быстрые действия
-              const Text(
-                'Быстрые действия',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildQuickAction(
-                    Icons.add_task,
-                    'Дело',
-                    () => _openAddEdit('task'),
-                  ),
-                  _buildQuickAction(
-                    Icons.shopping_cart,
-                    'Покупка',
-                    () => _openAddEdit('purchase'),
-                  ),
-                  _buildQuickAction(
-                    Icons.note_add,
-                    'Заметка',
-                    // Заметки — это вкладка №4 (0: Главная, 1: Дела,
-                    // 2: Покупки, 3: Семья, 4: Заметки, 5: Настройки).
-                    () => widget.onNavigateToTab(4),
-                  ),
-                  _buildQuickAction(
-                    Icons.auto_awesome,
-                    'Астро',
-                    () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const AstroScreen(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
             ],
           ),
         ),
       ),
     );
   }
+
 }
 
 class _BirthdayItem {

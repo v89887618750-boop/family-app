@@ -215,6 +215,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
   }
 
   /// Установка/смена/снятие кода комнаты (только для создателя).
+  ///
+  /// Сменить код можно, только зная текущий: иначе второе устройство молча
+  /// перезапишет пароль, и половина семьи останется «за дверью».
   Future<void> _managePin(Map<String, dynamic> room) async {
     final syncId = room['sync_id'] as String?;
     if (syncId == null) return;
@@ -228,38 +231,74 @@ class _RoomsScreenState extends State<RoomsScreen> {
       return;
     }
 
-    final hasPin = _pinOf(room) != null;
-    final controller = TextEditingController();
+    // Свежий код из базы: если его уже сменили на другом телефоне —
+    // не даём перезаписать вслепую.
+    final latestPin = await RoomsService.pinFor(syncId);
+    final shownPin = _pinOf(room);
+    if (latestPin != shownPin) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Код комнаты только что изменили на другом устройстве. '
+            'Список обновлён — проверьте новый код.',
+          ),
+        ),
+      );
+      await _load();
+      return;
+    }
+
+    final hasPin = shownPin != null;
+    final newPinController = TextEditingController();
+    final currentPinController = TextEditingController();
 
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(hasPin ? 'Код установлен' : 'Поставить код'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              hasPin
-                  ? 'Комната «${room['name']}» открывается по коду. '
-                      'Можно сменить код или снять его.'
-                  : 'Придумайте 4 цифры — их нужно будет вводить на всех '
-                      'телефонах семьи при входе в эту комнату.',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              maxLength: 4,
-              obscureText: true,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 24, letterSpacing: 12),
-              decoration: const InputDecoration(
-                labelText: 'Код из 4 цифр',
-                border: OutlineInputBorder(),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                hasPin
+                    ? 'Чтобы сменить код, введите текущий — его знает только '
+                        'тот, кто установил пароль.'
+                    : 'Придумайте 4 цифры — их нужно будет вводить на всех '
+                        'телефонах семьи при входе в эту комнату.',
+                style: const TextStyle(fontSize: 13),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              if (hasPin) ...[
+                TextField(
+                  controller: currentPinController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 22, letterSpacing: 10),
+                  decoration: const InputDecoration(
+                    labelText: 'Текущий код',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 4),
+              ],
+              TextField(
+                controller: newPinController,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                obscureText: true,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 24, letterSpacing: 12),
+                decoration: InputDecoration(
+                  labelText: hasPin ? 'Новый код' : 'Код из 4 цифр',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -280,6 +319,20 @@ class _RoomsScreenState extends State<RoomsScreen> {
       ),
     );
 
+    if (action == 'cancel' || action == null) return;
+
+    // Проверка текущего кода — и для смены, и для снятия.
+    if (hasPin) {
+      final enteredCurrent = currentPinController.text.trim();
+      if (enteredCurrent != shownPin) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Текущий код введён неверно')),
+        );
+        return;
+      }
+    }
+
     if (action == 'remove') {
       await RoomsService.setPin(syncId, null);
       AppEvents.dataChanged();
@@ -293,11 +346,11 @@ class _RoomsScreenState extends State<RoomsScreen> {
 
     if (action != 'save') return;
 
-    final pin = controller.text.trim();
+    final pin = newPinController.text.trim();
     if (pin.length != 4 || int.tryParse(pin) == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Нужно ровно 4 цифры')),
+        const SnackBar(content: Text('Код — ровно 4 цифры')),
       );
       return;
     }

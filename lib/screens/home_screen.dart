@@ -229,21 +229,107 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       body: screens[_currentIndex],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: barIndex < 0 ? 0 : barIndex,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: (index) {
-          setState(() {
-            _currentIndex = barToScreen[index];
-          });
-        },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home), label: 'Главная'),
-          NavigationDestination(icon: Icon(Icons.task), label: 'Дела'),
-          NavigationDestination(icon: Icon(Icons.shopping_cart), label: 'Покупки'),
-          NavigationDestination(icon: Icon(Icons.family_restroom), label: 'Семья'),
-          NavigationDestination(icon: Icon(Icons.note), label: 'Заметки'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Чат'),
+      bottomNavigationBar: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        child: _PillNav(
+          selected: barIndex < 0 ? 0 : barIndex,
+          onSelected: (index) {
+            setState(() {
+              _currentIndex = barToScreen[index];
+            });
+          },
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Плавающая «таблетка» нижней навигации.
+class _PillNav extends StatelessWidget {
+  const _PillNav({required this.selected, required this.onSelected});
+
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  static const List<(IconData, String)> _items = <(IconData, String)>[
+    (Icons.home_rounded, 'Главная'),
+    (Icons.task_alt_rounded, 'Дела'),
+    (Icons.shopping_cart_rounded, 'Покупки'),
+    (Icons.family_restroom_rounded, 'Семья'),
+    (Icons.sticky_note_2_rounded, 'Заметки'),
+    (Icons.chat_bubble_rounded, 'Чат'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 68,
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1B1F3B) : Colors.white,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.45 : 0.10),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          for (var i = 0; i < _items.length; i++)
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => onSelected(i),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: selected == i ? 14 : 8,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected == i
+                            ? scheme.primary.withOpacity(0.16)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Icon(
+                        _items[i].\$1,
+                        size: 22,
+                        color: selected == i
+                            ? scheme.primary
+                            : (isDark
+                                ? const Color(0xFF9AA0C3)
+                                : const Color(0xFF6F7B75)),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _items[i].\$2,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: selected == i
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected == i
+                            ? scheme.primary
+                            : (isDark
+                                ? const Color(0xFF9AA0C3)
+                                : const Color(0xFF6F7B75)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
