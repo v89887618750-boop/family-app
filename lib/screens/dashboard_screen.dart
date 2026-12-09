@@ -59,8 +59,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final prefs = await SharedPreferences.getInstance();
     final db = await DatabaseHelper.instance.database;
 
-    final catMaps = await db.query('categories', orderBy: 'name ASC');
-
     final now = DateTime.now();
     final todayStr = _isoDate(now);
     final room = await AppSettings.myRoomSyncId();

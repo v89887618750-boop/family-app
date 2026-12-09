@@ -234,7 +234,7 @@ class _UserAvatar extends StatelessWidget {
     return CircleAvatar(
       radius: radius,
       backgroundColor: Colors.white24,
-      backgroundImage: hasPhoto ? FileImage(File(path!)) : null,
+      backgroundImage: hasPhoto ? FileImage(File(path)) : null,
       child: hasPhoto
           ? null
           : const Icon(Icons.person, color: Colors.white, size: 20),
