@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -151,7 +151,7 @@ class _TreeLayout {
 /// Пунктир нужен там, где и на холсте связь пунктирная: бывшие супруги
 /// и крёстные. Иначе легенда обещает одно, а дерево рисует другое.
 class _LegendLine extends StatelessWidget {
-  const _LegendLine({required this.color, this.dashed = false});
+  _LegendLine({required this.color, this.dashed = false});
 
   final Color color;
   final bool dashed;
@@ -2286,7 +2286,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const _LegendLine(
+                _LegendLine(
                   color: Color(0xFFF8BBD0),
                   dashed: true,
                 ),
@@ -2310,7 +2310,7 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const _LegendLine(
+                _LegendLine(
                   color: Color(0xFF9575CD),
                   dashed: true,
                 ),

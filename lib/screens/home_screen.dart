@@ -77,7 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
         fullscreenDialog: true,
         builder: (context) => RoomLockScreen(
           roomSyncId: roomSyncId,
-          pin: pin ?? '',
+          pin: pin,
           roomName: roomName,
         ),
       ),
