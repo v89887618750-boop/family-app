@@ -40,6 +40,11 @@ class DatabaseHelper {
     // Древо: союз двух партнёров и дети союза (модель по идеям Gramps).
     'families',
     'family_children',
+    'gazette_posts',
+    'gazette_comments',
+    'gazette_reactions',
+    'gazette_acks',
+    'gazette_votes',
     'meter_readings',
     'messages',
   ];

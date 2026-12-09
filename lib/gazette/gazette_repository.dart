@@ -271,7 +271,17 @@ class GazetteRepository {
   /// Мягкое удаление: запись исчезает из ленты, строка остаётся для истории.
   Future<void> softDelete(String syncId) async {
     final db = await _db;
-    await SyncDb.deleteWhere(db, 'gazette_posts', where: 'sync_id = ?', whereArgs: <Object?>[syncId]);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.update(
+      'gazette_posts',
+      <String, dynamic>{
+        'deleted_at': now,
+        'updated_at': now,
+        'sync_status': 'pending',
+      },
+      where: 'sync_id = ?',
+      whereArgs: <Object?>[syncId],
+    );
   }
 
   /// Закрепить/открепить. При превышении лимита открепляется самая старая.

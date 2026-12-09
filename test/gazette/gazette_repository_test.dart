@@ -36,11 +36,6 @@ void main() {
     DatabaseHelper.testFactory = databaseFactoryFfi;
     DatabaseHelper.testPath = inMemoryDatabasePath;
     repo = GazetteRepository();
-    try {
-      await DatabaseHelper.instance.database;
-    } catch (e) {
-      fail('Error: DB open failed: $e');
-    }
   });
 
   tearDown(() async {
@@ -49,12 +44,7 @@ void main() {
 
   group('лента', () {
     test('создаёт запись и возвращает её в ленте', () async {
-      GazettePost created;
-      try {
-        created = await repo.create(_draft(title: 'Привет'));
-      } catch (e) {
-        fail('Error: create failed: $e');
-      }
+      final created = await repo.create(_draft(title: 'Привет'));
 
       expect(created.title, 'Привет');
       expect(created.syncStatus, 'local');
