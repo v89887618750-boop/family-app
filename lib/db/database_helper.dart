@@ -217,8 +217,6 @@ class DatabaseHelper {
       CREATE TABLE IF NOT EXISTS rooms (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        pin TEXT,
-        created_by TEXT,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -813,12 +811,6 @@ class DatabaseHelper {
     }
 
     // 3. РџРѕРґРіРѕС‚РѕРІРєР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё (v16).
-    if (oldVersion < 24) {
-      // v24: код комнаты и её создатель хранятся в облаке, а не на телефоне.
-      await _ensureColumn(db, 'rooms', 'pin', 'TEXT');
-      await _ensureColumn(db, 'rooms', 'created_by', 'TEXT');
-    }
-
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);

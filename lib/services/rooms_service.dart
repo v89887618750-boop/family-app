@@ -1,11 +1,11 @@
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
 
-/// Комнаты («квартиры») и их код-пароль.
+/// Комнаты («папки») внутри семьи.
 ///
-/// Пароль хранится в самой комнате и синхронизируется через облако, поэтому
-/// новый телефон, вошедший в семью, обязан ввести код — локальная копия
-/// настроек тут больше не помогает.
+/// Паролей здесь больше нет: доступ к данным защищает аккаунт семьи и RLS
+/// в Supabase. Комната — только метка, по которой раскладываются дела,
+/// покупки и заметки.
 class RoomsService {
   RoomsService._();
 
@@ -20,52 +20,6 @@ class RoomsService {
     );
     if (rows.isEmpty) return null;
     return rows.first;
-  }
-
-  /// Код комнаты или `null`, если не задан.
-  static Future<String?> pinFor(String? syncId) async {
-    final room = await bySyncId(syncId);
-    final pin = room?['pin'] as String?;
-    if (pin == null || pin.trim().isEmpty) return null;
-    return pin.trim();
-  }
-
-  /// Кто создал комнату (sync_id члена семьи). Пусто — неизвестно.
-  static Future<String?> creatorOf(String? syncId) async {
-    final room = await bySyncId(syncId);
-    final createdBy = room?['created_by'] as String?;
-    if (createdBy == null || createdBy.isEmpty) return null;
-    return createdBy;
-  }
-
-  static Future<void> setPin(
-    String syncId,
-    String? pin, {
-    String? createdBy,
-  }) async {
-    final db = await DatabaseHelper.instance.database;
-    final values = <String, dynamic>{
-      'pin': (pin == null || pin.isEmpty) ? null : pin,
-    };
-    if (createdBy != null && createdBy.isNotEmpty) {
-      values['created_by'] = createdBy;
-    }
-    await db.update(
-      'rooms',
-      values,
-      where: 'sync_id = ?',
-      whereArgs: <Object?>[syncId],
-    );
-  }
-
-  static Future<void> setCreator(String syncId, String memberSyncId) async {
-    final db = await DatabaseHelper.instance.database;
-    await db.update(
-      'rooms',
-      <String, dynamic>{'created_by': memberSyncId},
-      where: 'sync_id = ?',
-      whereArgs: <Object?>[syncId],
-    );
   }
 
   /// Сколько записей привязано к комнате (дела, покупки, заметки).

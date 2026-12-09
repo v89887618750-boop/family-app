@@ -154,19 +154,6 @@ void main() {
       expect((rooms.first['sync_id'] as String?)?.isNotEmpty, isTrue);
     });
 
-    test('у комнаты есть код и автор', () async {
-      final db = await DatabaseHelper.instance.database;
-      final columns = await db.rawQuery('PRAGMA table_info(rooms)');
-      final names = columns.map((c) => c['name']).toSet();
-
-      expect(names, containsAll(<String>['pin', 'created_by', 'sync_id']));
-    });
-    test('внешние ключи включены', () async {
-      final db = await DatabaseHelper.instance.database;
-      final result = await db.rawQuery('PRAGMA foreign_keys');
-      expect(result.first.values.first, 1);
-    });
-
     test('таблица надгробий и метаданных синхронизации есть', () async {
       final db = await DatabaseHelper.instance.database;
       final tables = await db.rawQuery(

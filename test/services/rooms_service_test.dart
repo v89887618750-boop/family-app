@@ -9,15 +9,9 @@ import 'package:family_lists/sync/sync_repository.dart';
 Future<Map<String, dynamic>> _insertRoom(
   Database db, {
   required String name,
-  String? pin,
-  String? createdBy,
   String roomSync = 'room-1',
 }) async {
-  final id = await db.insert('rooms', <String, dynamic>{
-    'name': name,
-    'pin': pin,
-    'created_by': createdBy,
-  });
+  final id = await db.insert('rooms', <String, dynamic>{'name': name});
   if (roomSync.isNotEmpty) {
     await db.update(
       'rooms',
@@ -26,7 +20,8 @@ Future<Map<String, dynamic>> _insertRoom(
       whereArgs: <Object?>[id],
     );
   }
-  return (await db.query('rooms', where: 'id = ?', whereArgs: <Object?>[id])).first;
+  return (await db.query('rooms', where: 'id = ?', whereArgs: <Object?>[id]))
+      .first;
 }
 
 void main() {
@@ -42,50 +37,31 @@ void main() {
     await DatabaseHelper.resetForTests();
   });
 
-  group('код комнаты в облаке', () {
-    test('pinFor возвращает код и null, если его нет', () async {
+  group('комнаты как папки', () {
+    test('bySyncId находит комнату', () async {
       final db = await DatabaseHelper.instance.database;
-      await _insertRoom(db, name: 'С кодом', pin: '4321', roomSync: 'r-pin');
-      await _insertRoom(db, name: 'Без кода', roomSync: 'r-open');
+      await _insertRoom(db, name: 'Квартира', roomSync: 'r-home');
 
-      expect(await RoomsService.pinFor('r-pin'), '4321');
-      expect(await RoomsService.pinFor('r-open'), isNull);
-      expect(await RoomsService.pinFor('нет-такой'), isNull);
+      final room = await RoomsService.bySyncId('r-home');
+      expect(room, isNotNull);
+      expect(room!['name'], 'Квартира');
+      expect(await RoomsService.bySyncId('нет-такой'), isNull);
     });
 
-    test('setPin сохраняет и снимает код', () async {
+    test('в облако уходит только имя — паролей больше нет', () async {
       final db = await DatabaseHelper.instance.database;
-      await _insertRoom(db, name: 'Комната', roomSync: 'r-1');
-
-      await RoomsService.setPin('r-1', '1234', createdBy: 'member-1');
-      expect(await RoomsService.pinFor('r-1'), '1234');
-      expect(await RoomsService.creatorOf('r-1'), 'member-1');
-
-      await RoomsService.setPin('r-1', null);
-      expect(await RoomsService.pinFor('r-1'), isNull);
-    });
-
-    test('код уходит в облако вместе с комнатой', () async {
-      final db = await DatabaseHelper.instance.database;
-      await _insertRoom(
-        db,
-        name: 'Комната',
-        pin: '9876',
-        createdBy: 'member-1',
-        roomSync: 'r-sync',
-      );
+      await _insertRoom(db, name: 'Дача', roomSync: 'r-dacha');
 
       final repo = SyncRepository(db, roomIdProvider: () async => null);
       final changes = await repo.collectChanges('rooms', 0);
-
       final ours =
-          changes.where((row) => row['sync_id'] == 'r-sync').toList();
+          changes.where((row) => row['sync_id'] == 'r-dacha').toList();
 
       expect(ours, hasLength(1));
       final payload = ours.first['payload'] as Map<String, dynamic>;
-      expect(payload['pin'], '9876');
-      expect(payload['created_by'], 'member-1');
-      expect(payload['name'], 'Комната');
+      expect(payload['name'], 'Дача');
+      expect(payload.containsKey('pin'), isFalse);
+      expect(payload.containsKey('created_by'), isFalse);
     });
   });
 

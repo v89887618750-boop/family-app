@@ -65,7 +65,7 @@ class SyncRepository {
       'note',
       'room_id',
     ],
-    'rooms': <String>['name', 'pin', 'created_by'],
+    'rooms': <String>['name'],
     'messages': <String>[
       'author_name',
       'author_sync_id',

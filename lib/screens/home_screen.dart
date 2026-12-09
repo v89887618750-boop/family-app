@@ -4,8 +4,6 @@ import '../sync/sync_db.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../widgets/who_am_i.dart';
-import '../services/rooms_service.dart';
-import 'room_lock_screen.dart';
 import 'tasks_screen.dart';
 import 'purchases_screen.dart';
 import 'family_screen.dart';
@@ -42,7 +40,6 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _loadStartScreen();
     _maybeAskIdentity();
-    _checkRoomLock();
     _cleanupRegisteredDuplicate();
   }
 
@@ -59,30 +56,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Если у квартиры стоит домофон — просим код при входе.
-  Future<void> _checkRoomLock() async {
-    final roomSyncId = await AppSettings.myRoomSyncId();
-    if (roomSyncId == null || roomSyncId.isEmpty) return;
-    if (RoomLock.unlocked) return;
-
-    final pin = await RoomsService.pinFor(roomSyncId);
-    final hasPin = pin != null;
-    if (!hasPin || !mounted) return;
-
-    final roomName = await AppSettings.myRoomName() ?? 'Квартира';
-    if (!mounted) return;
-
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (context) => RoomLockScreen(
-          roomSyncId: roomSyncId,
-          pin: pin,
-          roomName: roomName,
-        ),
-      ),
-    );
-  }
 
   /// Если человек зарегистрировался на новом телефоне, но уже есть в древе
   /// (приехало из облака) — предлагаем выбрать себя и убрать дубль.
