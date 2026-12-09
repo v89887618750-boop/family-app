@@ -151,7 +151,7 @@ class _TreeLayout {
 /// Пунктир нужен там, где и на холсте связь пунктирная: бывшие супруги
 /// и крёстные. Иначе легенда обещает одно, а дерево рисует другое.
 class _LegendLine extends StatelessWidget {
-  _LegendLine({required this.color, this.dashed = false});
+  const _LegendLine({super.key, required this.color, this.dashed = false});
 
   final Color color;
   final bool dashed;
