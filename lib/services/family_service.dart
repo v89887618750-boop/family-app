@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../sync/supabase_client.dart';
+import '../sync/sync_service.dart';
 
 /// Семья (домохозяйство) пользователя: имя, код приглашения, роль.
 class FamilyInfo {
@@ -41,10 +42,17 @@ class FamilyService {
   static const String _kInviteCode = 'family_invite_code';
   static const String _kRole = 'family_role';
 
-  static SupabaseClient _client = SupabaseClient();
+  static SupabaseClient? _clientOverride;
 
   /// Подмена клиента в тестах.
-  static void useClient(SupabaseClient client) => _client = client;
+  static void useClient(SupabaseClient client) => _clientOverride = client;
+
+  static SupabaseClient get _client =>
+      _clientOverride ??
+      SupabaseClient(
+        baseUrl: SyncService.effectiveUrl,
+        anonKey: SyncService.effectiveAnonKey,
+      );
 
   /// Создать семью и стать её владельцем. Возвращает код приглашения.
   static Future<FamilyInfo> create(String name) async {
