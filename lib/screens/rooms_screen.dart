@@ -149,7 +149,30 @@ class _RoomsScreenState extends State<RoomsScreen> {
     await _load();
   }
 
-  /// «Личное» или «Общее»: от этого зависит, увидят ли запись родные.\n  Future<void> _setVisibility(\n    Map<String, dynamic> room,\n    String visibility,\n  ) async {\n    final syncId = room['sync_id'] as String?;\n    if (syncId == null) return;\n\n    await RoomsService.setVisibility(syncId, visibility);\n    AppEvents.dataChanged();\n    await _load();\n    if (!mounted) return;\n    ScaffoldMessenger.of(context).showSnackBar(\n      SnackBar(\n        content: Text(\n          visibility == 'family'\n              ? 'Теперь это видят все в семье'\n              : 'Теперь это видно только вам',\n        ),\n      ),\n    );\n  }\n\n  Future<void> _deleteRoom(Map<String, dynamic> room) async {
+  /// «Личное» или «Общее»: от этого зависит, увидят ли запись родные.
+  Future<void> _setVisibility(
+    Map<String, dynamic> room,
+    String visibility,
+  ) async {
+    final syncId = room['sync_id'] as String?;
+    if (syncId == null) return;
+
+    await RoomsService.setVisibility(syncId, visibility);
+    AppEvents.dataChanged();
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          visibility == 'family'
+              ? 'Теперь это видят все в семье'
+              : 'Теперь это видно только вам',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteRoom(Map<String, dynamic> room) async {
     final syncId = room['sync_id'] as String?;
     if (syncId == null) return;
 
