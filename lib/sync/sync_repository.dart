@@ -66,6 +66,41 @@ class SyncRepository {
       'room_id',
     ],
     'rooms': <String>['name', 'family_id', 'visibility'],
+    'gazette_posts': <String>[
+      'room_id',
+      'author_id',
+      'author_name',
+      'category',
+      'title',
+      'body',
+      'attachments_json',
+      'poll_json',
+      'is_pinned',
+      'is_important',
+      'created_at',
+      'deleted_at',
+    ],
+    'gazette_comments': <String>[
+      'post_sync_id',
+      'author_id',
+      'author_name',
+      'body',
+      'created_at',
+      'deleted_at',
+    ],
+    'gazette_reactions': <String>[
+      'post_sync_id',
+      'user_id',
+      'reaction',
+      'created_at',
+    ],
+    'gazette_acks': <String>['post_sync_id', 'user_id', 'acked_at'],
+    'gazette_votes': <String>[
+      'post_sync_id',
+      'user_id',
+      'option_ids_json',
+      'voted_at',
+    ],
     'messages': <String>[
       'author_name',
       'author_sync_id',
@@ -184,6 +219,21 @@ class SyncRepository {
         payload['family_id'] = room?['family_id'];
         final vis = room?['visibility'] as String?;
         payload['visibility'] = (vis == null || vis.isEmpty) ? 'private' : vis;
+      }
+      // Газета — семейная хроника: всегда видима всей семье.
+      if (table.startsWith('gazette_')) {
+        payload['visibility'] = 'family';
+        try {
+          final fam = await _db.query(
+            'rooms',
+            columns: <String>['family_id'],
+            where: 'family_id IS NOT NULL',
+            limit: 1,
+          );
+          payload['family_id'] = fam.isEmpty ? null : fam.first['family_id'];
+        } catch (_) {
+          payload['family_id'] = null;
+        }
       }
       if (!await belongsToMyRoom(table, payload)) continue;
 

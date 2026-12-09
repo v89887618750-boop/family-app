@@ -132,7 +132,7 @@ void main() {
   group('схема и создание базы', () {
     test('открывается актуальная версия схемы', () async {
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 25);
+      expect(await db.getVersion(), 26);
     });
 
     test('базовые категории засеяны', () async {
@@ -273,7 +273,7 @@ void main() {
       DatabaseHelper.testPath = path;
 
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 25);
+      expect(await db.getVersion(), 26);
 
       // Колонки, которых не было в v5, появились.
       final columns = await db.rawQuery('PRAGMA table_info(tasks)');
@@ -303,7 +303,7 @@ void main() {
       DatabaseHelper.testPath = path;
 
       final db = await DatabaseHelper.instance.database;
-      expect(await db.getVersion(), 25);
+      expect(await db.getVersion(), 26);
 
       final members = await db.query('family_members');
       final byName = <String, int>{

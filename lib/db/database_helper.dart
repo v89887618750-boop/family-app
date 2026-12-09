@@ -23,7 +23,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 25;
+  static const int _dbVersion = 26;
   static const String _dbName = 'family_lists.db';
 
   /// РўР°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹Рµ СѓС‡Р°СЃС‚РІСѓСЋС‚ РІ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
@@ -40,6 +40,12 @@ class DatabaseHelper {
     // Древо: союз двух партнёров и дети союза (модель по идеям Gramps).
     'families',
     'family_children',
+    // Газета: семейная хроника (см. lib/gazette).
+    'gazette_posts',
+    'gazette_comments',
+    'gazette_reactions',
+    'gazette_acks',
+    'gazette_votes',
     'meter_readings',
     'messages',
   ];
@@ -241,6 +247,90 @@ class DatabaseHelper {
         attempts INTEGER DEFAULT 0,
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS gazette_posts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        room_id TEXT,
+        author_id TEXT,
+        author_name TEXT,
+        category TEXT NOT NULL DEFAULT 'news',
+        title TEXT,
+        body TEXT,
+        attachments_json TEXT,
+        poll_json TEXT,
+        is_pinned INTEGER NOT NULL DEFAULT 0,
+        is_important INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL DEFAULT 0,
+        deleted_at INTEGER,
+        sync_status TEXT NOT NULL DEFAULT 'local',
+        updated_at INTEGER DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS gazette_comments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        post_sync_id TEXT NOT NULL,
+        author_id TEXT,
+        author_name TEXT,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL DEFAULT 0,
+        deleted_at INTEGER,
+        sync_status TEXT NOT NULL DEFAULT 'local',
+        updated_at INTEGER DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS gazette_reactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        post_sync_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        reaction TEXT NOT NULL,
+        created_at INTEGER NOT NULL DEFAULT 0,
+        sync_status TEXT NOT NULL DEFAULT 'local',
+        updated_at INTEGER DEFAULT 0,
+        UNIQUE (post_sync_id, user_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS gazette_acks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        post_sync_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        acked_at INTEGER NOT NULL DEFAULT 0,
+        sync_status TEXT NOT NULL DEFAULT 'local',
+        updated_at INTEGER DEFAULT 0,
+        UNIQUE (post_sync_id, user_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS gazette_votes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        post_sync_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        option_ids_json TEXT NOT NULL,
+        voted_at INTEGER NOT NULL DEFAULT 0,
+        sync_status TEXT NOT NULL DEFAULT 'local',
+        updated_at INTEGER DEFAULT 0,
+        UNIQUE (post_sync_id, user_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS gazette_seen (
+        room_id TEXT PRIMARY KEY,
+        last_seen_at INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
