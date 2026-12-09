@@ -36,6 +36,11 @@ void main() {
     DatabaseHelper.testFactory = databaseFactoryFfi;
     DatabaseHelper.testPath = inMemoryDatabasePath;
     repo = GazetteRepository();
+    try {
+      await DatabaseHelper.instance.database;
+    } catch (e) {
+      fail('Error: DB open failed: $e');
+    }
   });
 
   tearDown(() async {
