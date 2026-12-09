@@ -423,7 +423,7 @@ class _SyncScreenState extends State<SyncScreen> {
             Expanded(
               child: OutlinedButton(
                 onPressed: _busy ? null : _signUp,
-                child: const Text('Создать семью'),
+                child: const Text('Создать аккаунт'),
               ),
             ),
           ],
@@ -443,7 +443,7 @@ class _SyncScreenState extends State<SyncScreen> {
               email,
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            subtitle: const Text('Аккаунт семьи'),
+            subtitle: const Text('Мой аккаунт'),
           ),
         ),
         const SizedBox(height: 12),
