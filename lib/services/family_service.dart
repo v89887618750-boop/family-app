@@ -47,15 +47,14 @@ class FamilyService {
   /// Подмена клиента в тестах.
   static void useClient(SupabaseClient client) => _clientOverride = client;
 
+  /// Тот же клиент, что и у синхронизации: в нём уже загружена сессия
+  /// (иначе RPC уходит без Authorization и Supabase отвечает «Empty JWT»).
   static SupabaseClient get _client =>
-      _clientOverride ??
-      SupabaseClient(
-        baseUrl: SyncService.effectiveUrl,
-        anonKey: SyncService.effectiveAnonKey,
-      );
+      _clientOverride ?? SyncService.supabaseClient;
 
   /// Создать семью и стать её владельцем. Возвращает код приглашения.
   static Future<FamilyInfo> create(String name) async {
+    await _client.loadSession();
     final dynamic result = await _client.rpc(
       'create_family',
       <String, dynamic>{'p_name': name.trim()},
@@ -76,6 +75,7 @@ class FamilyService {
 
   /// Вступить в семью по коду приглашения.
   static Future<FamilyInfo> join(String code) async {
+    await _client.loadSession();
     final dynamic result = await _client.rpc(
       'join_family',
       <String, dynamic>{'p_code': code.trim().toUpperCase()},
@@ -124,7 +124,8 @@ class FamilyService {
     }
 
     try {
-      final dynamic result = await _client.rpc('my_family');
+      await _client.loadSession();
+    final dynamic result = await _client.rpc('my_family');
       final list = _asList(result);
       if (list.isEmpty) {
         await clearCache();
