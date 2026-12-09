@@ -7,12 +7,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'db/database_helper.dart';
 import 'chat/chat_sync.dart';
 import 'screens/home_screen.dart';
+import 'screens/splash_screen.dart';
 import 'screens/registration_screen.dart';
 import 'sync/sync_service.dart';
 import 'utils/app_messages.dart';
 import 'utils/app_settings.dart';
 import 'utils/notification_service.dart';
 import 'utils/startup_log.dart';
+import 'theme/app_theme.dart';
 
 /// Шаг инициализации не должен держать запуск дольше этого времени.
 const Duration _startupStepTimeout = Duration(seconds: 12);
@@ -305,19 +307,8 @@ class _FamilyListsAppState extends State<FamilyListsApp>
       // Глобальный мессенджер: сообщения можно показывать из любого места,
       // в том числе из фоновой синхронизации без BuildContext.
       scaffoldMessengerKey: AppMessages.messengerKey,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-        useMaterial3: true,
-        brightness: Brightness.light,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.teal,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-        brightness: Brightness.dark,
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
       themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
       // Русская локализация нужна, чтобы календарь и выбор даты/времени
       // были на русском (иначе showDatePicker с locale: ru падает).
@@ -339,17 +330,46 @@ class _FamilyListsAppState extends State<FamilyListsApp>
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: _isRegistered
-          ? HomeScreen(
-              onThemeChanged: toggleTheme,
-              onFontSizeChanged: changeFontSize,
-              onThemeScheduleChanged: applyThemeSchedule,
+      home: _StartGate(
+        child: _isRegistered
+            ? HomeScreen(
+                onThemeChanged: toggleTheme,
+                onFontSizeChanged: changeFontSize,
+                onThemeScheduleChanged: applyThemeSchedule,
+              )
+            : RegistrationScreen(
+                onRegistrationComplete: () {
+                  setState(() => _isRegistered = true);
+                },
+              ),
+      ),
+    );
+  }
+}
+
+
+/// Показывает заставку 5 секунд, затем плавно открывает приложение.
+class _StartGate extends StatefulWidget {
+  const _StartGate({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_StartGate> createState() => _StartGateState();
+}
+
+class _StartGateState extends State<_StartGate> {
+  bool _showSplash = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 450),
+      child: _showSplash
+          ? SplashScreen(
+              onFinished: () => setState(() => _showSplash = false),
             )
-          : RegistrationScreen(
-              onRegistrationComplete: () {
-                setState(() => _isRegistered = true);
-              },
-            ),
+          : widget.child,
     );
   }
 }

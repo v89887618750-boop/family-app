@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +7,7 @@ import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
 import '../widgets/sync_status_banner.dart';
 import '../widgets/weather_card.dart';
+import '../widgets/family_header.dart';
 import 'add_edit_screen.dart';
 import 'astro_screen.dart';
 import 'calendar_screen.dart';
@@ -213,7 +213,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final parts = _userName.trim().split(RegExp(r'\s+'));
     final firstName = parts.length > 1 ? parts[1] : _userName;
-    final hasPhoto = _userPhoto != null && File(_userPhoto!).existsSync();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -228,70 +227,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
               // Погода сейчас (город задаётся в настройках, кэш 30 минут).
               const WeatherCard(),
               const SizedBox(height: 8),
-              // Шапка с приветствием
-              Row(
-                children: [
-                  if (hasPhoto)
-                    CircleAvatar(
-                      radius: 25,
-                      backgroundImage: FileImage(File(_userPhoto!)),
-                    )
-                  else
-                    const CircleAvatar(
-                      radius: 25,
-                      child: Icon(Icons.person),
+              // Шапка «Наша семья»: дерево с аватарами и градиент.
+              FamilyHeader(
+                greeting: 'Добро пожаловать!',
+                firstName: firstName,
+                photoPath: _userPhoto,
+                onCalendar: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const CalendarScreen(),
                     ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Добро пожаловать!',
-                          style: TextStyle(fontSize: 14, color: Colors.grey),
-                        ),
-                        Text(
-                          firstName,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Календарь',
-                    icon: const Icon(
-                      Icons.calendar_month,
-                      color: Colors.teal,
-                      size: 30,
-                    ),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const CalendarScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  // Настройки переехали сюда из нижнего бара: семь подписей
-                  // там не помещались на узких экранах.
-                  if (widget.onOpenSettings != null)
-                    IconButton(
-                      tooltip: 'Настройки',
-                      icon: const Icon(
-                        Icons.settings,
-                        color: Colors.teal,
-                        size: 30,
-                      ),
-                      onPressed: widget.onOpenSettings,
-                    ),
-                ],
+                  );
+                },
+                onSettings: widget.onOpenSettings,
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
 
               // Ближайшие дни рождения
               if (_upcomingBirthdays.isNotEmpty) ...[
