@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:sqflite/sqflite.dart';
+
 import '../db/database_helper.dart';
 import '../sync/sync_db.dart';
 import 'gazette_models.dart';
@@ -159,7 +161,7 @@ class GazetteRepository {
   /// Максимум закреплённых записей в комнате.
   static const int maxPinned = 3;
 
-  Future<dynamic> get _db async =>
+  Future<Database> get _db async =>
       (_helper ?? DatabaseHelper.instance).database;
 
   static const List<String> _postColumns = <String>[

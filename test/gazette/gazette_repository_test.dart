@@ -49,7 +49,12 @@ void main() {
 
   group('лента', () {
     test('создаёт запись и возвращает её в ленте', () async {
-      final created = await repo.create(_draft(title: 'Привет'));
+      GazettePost created;
+      try {
+        created = await repo.create(_draft(title: 'Привет'));
+      } catch (e) {
+        fail('Error: create failed: $e');
+      }
 
       expect(created.title, 'Привет');
       expect(created.syncStatus, 'local');
