@@ -23,7 +23,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
-  static const int _dbVersion = 24;
+  static const int _dbVersion = 25;
   static const String _dbName = 'family_lists.db';
 
   /// РўР°Р±Р»РёС†С‹, РєРѕС‚РѕСЂС‹Рµ СѓС‡Р°СЃС‚РІСѓСЋС‚ РІ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё.
@@ -217,6 +217,8 @@ class DatabaseHelper {
       CREATE TABLE IF NOT EXISTS rooms (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
+        family_id TEXT,
+        visibility TEXT DEFAULT 'private',
         sync_id TEXT,
         updated_at INTEGER DEFAULT 0
       )
@@ -719,6 +721,11 @@ class DatabaseHelper {
     await _ensureColumn(db, 'tasks', 'due_time', 'TEXT');
     await _ensureColumn(db, 'tasks', 'reading_value', 'TEXT');
 
+    if (oldVersion < 25) {
+      // v25: пространства принадлежат семье и имеют видимость.
+      await _ensureColumn(db, 'rooms', 'family_id', 'TEXT');
+      await _ensureColumn(db, 'rooms', 'visibility', "TEXT DEFAULT 'private'");
+    }
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);

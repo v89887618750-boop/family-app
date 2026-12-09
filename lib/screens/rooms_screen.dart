@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
+import '../services/family_service.dart';
 import '../services/rooms_service.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
@@ -87,7 +88,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
     if (name.isEmpty) return;
 
     final db = await DatabaseHelper.instance.database;
-    final id = await db.insert('rooms', <String, dynamic>{'name': name});
+    final familyId = await FamilyService.familyId();
+    final id = await db.insert('rooms', <String, dynamic>{
+      'name': name,
+      'family_id': familyId,
+      'visibility': 'private',
+    });
     final rows =
         await db.query('rooms', where: 'id = ?', whereArgs: <Object?>[id]);
     if (rows.isEmpty || !mounted) return;
@@ -143,7 +149,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     await _load();
   }
 
-  Future<void> _deleteRoom(Map<String, dynamic> room) async {
+  /// «Личное» или «Общее»: от этого зависит, увидят ли запись родные.\n  Future<void> _setVisibility(\n    Map<String, dynamic> room,\n    String visibility,\n  ) async {\n    final syncId = room['sync_id'] as String?;\n    if (syncId == null) return;\n\n    await RoomsService.setVisibility(syncId, visibility);\n    AppEvents.dataChanged();\n    await _load();\n    if (!mounted) return;\n    ScaffoldMessenger.of(context).showSnackBar(\n      SnackBar(\n        content: Text(\n          visibility == 'family'\n              ? 'Теперь это видят все в семье'\n              : 'Теперь это видно только вам',\n        ),\n      ),\n    );\n  }\n\n  Future<void> _deleteRoom(Map<String, dynamic> room) async {
     final syncId = room['sync_id'] as String?;
     if (syncId == null) return;
 
@@ -275,14 +281,32 @@ class _RoomsScreenState extends State<RoomsScreen> {
                         ),
                       ),
                       subtitle: Text(
-                        isCurrent
-                            ? 'Вы здесь'
-                            : 'Нажмите, чтобы перейти',
+                        '${isCurrent ? 'Вы здесь · ' : ''}'
+                        '${(room['visibility'] as String?) == 'family' ? 'Общее — вся семья' : 'Личное — только я'}',
                         style: const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          PopupMenuButton<String>(
+                            tooltip: 'Кто видит',
+                            icon: Icon(
+                              (room['visibility'] as String?) == 'family'
+                                  ? Icons.people
+                                  : Icons.lock_outline,
+                            ),
+                            onSelected: (value) => _setVisibility(room, value),
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(
+                                value: 'private',
+                                child: Text('Личное — только я'),
+                              ),
+                              PopupMenuItem(
+                                value: 'family',
+                                child: Text('Общее — вся семья'),
+                              ),
+                            ],
+                          ),
                           IconButton(
                             tooltip: 'Переименовать',
                             icon: const Icon(Icons.edit, color: Colors.blue),

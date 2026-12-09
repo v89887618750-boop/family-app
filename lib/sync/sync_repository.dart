@@ -65,7 +65,7 @@ class SyncRepository {
       'note',
       'room_id',
     ],
-    'rooms': <String>['name'],
+    'rooms': <String>['name', 'family_id', 'visibility'],
     'messages': <String>[
       'author_name',
       'author_sync_id',
@@ -178,6 +178,13 @@ class SyncRepository {
       }
 
       // Отправляем только «своё»: записи своей комнаты и общие данные.
+      // Дела, покупки и заметки наследуют семью и видимость от пространства.
+      if (table == 'tasks' || table == 'purchases' || table == 'notes') {
+        final room = await _roomBySyncId(row['room_id']);
+        payload['family_id'] = room?['family_id'];
+        final vis = room?['visibility'] as String?;
+        payload['visibility'] = (vis == null || vis.isEmpty) ? 'private' : vis;
+      }
       if (!await belongsToMyRoom(table, payload)) continue;
 
       out.add(<String, dynamic>{
@@ -192,6 +199,16 @@ class SyncRepository {
   }
 
   /// Удаления, зафиксированные после [since], в виде строк для облака.
+  Future<Map<String, dynamic>?> _roomBySyncId(Object? syncId) async {
+    if (syncId is! String || syncId.isEmpty) return null;
+    final rows = await _db.query(
+      'rooms',
+      where: 'sync_id = ?',
+      whereArgs: <Object?>[syncId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
   Future<List<Map<String, dynamic>>> collectTombstones(int since) async {
     final rows = await _db.query(
       'sync_tombstones',

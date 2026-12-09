@@ -22,6 +22,28 @@ class RoomsService {
     return rows.first;
   }
 
+  /// Привязывает локальные пространства к семье (однократно, при первом входе).
+  static Future<void> attachToFamily(String familyId) async {
+    if (familyId.isEmpty) return;
+    final db = await DatabaseHelper.instance.database;
+    await db.update(
+      'rooms',
+      <String, dynamic>{'family_id': familyId},
+      where: "family_id IS NULL OR family_id = ''",
+    );
+  }
+
+  /// «Личное» (`private`) или «Общее» (`family`).
+  static Future<void> setVisibility(String syncId, String visibility) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.update(
+      'rooms',
+      <String, dynamic>{'visibility': visibility},
+      where: 'sync_id = ?',
+      whereArgs: <Object?>[syncId],
+    );
+  }
+
   /// Сколько записей привязано к комнате (дела, покупки, заметки).
   static Future<int> itemsCount(String syncId) async {
     final db = await DatabaseHelper.instance.database;

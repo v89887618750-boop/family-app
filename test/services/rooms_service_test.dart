@@ -122,4 +122,56 @@ void main() {
       expect(tombstones, isNotEmpty);
     });
   });
+
+  group('видимость пространств', () {
+    test('комната по умолчанию личная', () async {
+      final db = await DatabaseHelper.instance.database;
+      final room = await _insertRoom(db, name: 'Личное', roomSync: 'r-personal');
+
+      expect(room['visibility'], 'private');
+    });
+
+    test('attachToFamily привязывает комнаты к семье', () async {
+      final db = await DatabaseHelper.instance.database;
+      await _insertRoom(db, name: 'Квартира', roomSync: 'r-home');
+
+      await RoomsService.attachToFamily('fam-1');
+
+      final room = await RoomsService.bySyncId('r-home');
+      expect(room!['family_id'], 'fam-1');
+      expect(room['visibility'], 'private');
+    });
+
+    test('setVisibility переключает на общее', () async {
+      final db = await DatabaseHelper.instance.database;
+      await _insertRoom(db, name: 'Общее', roomSync: 'r-shared');
+
+      await RoomsService.setVisibility('r-shared', 'family');
+
+      final room = await RoomsService.bySyncId('r-shared');
+      expect(room!['visibility'], 'family');
+    });
+
+    test('задачи наследуют видимость и семью от комнаты', () async {
+      final db = await DatabaseHelper.instance.database;
+      await _insertRoom(db, name: 'Дача', roomSync: 'r-dacha');
+      await RoomsService.attachToFamily('fam-2');
+      await RoomsService.setVisibility('r-dacha', 'family');
+
+      await db.insert('tasks', <String, dynamic>{
+        'title': 'Полить цветы',
+        'category': 'Дом',
+        'periodicity': 'Один раз',
+        'room_id': 'r-dacha',
+      });
+
+      final repo = SyncRepository(db, roomIdProvider: () async => 'r-dacha');
+      final changes = await repo.collectChanges('tasks', 0);
+
+      expect(changes, isNotEmpty);
+      final payload = changes.first['payload'] as Map<String, dynamic>;
+      expect(payload['family_id'], 'fam-2');
+      expect(payload['visibility'], 'family');
+    });
+  });
 }
