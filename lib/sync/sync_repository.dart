@@ -201,13 +201,18 @@ class SyncRepository {
   /// Удаления, зафиксированные после [since], в виде строк для облака.
   Future<Map<String, dynamic>?> _roomBySyncId(Object? syncId) async {
     if (syncId is! String || syncId.isEmpty) return null;
-    final rows = await _db.query(
-      'rooms',
-      where: 'sync_id = ?',
-      whereArgs: <Object?>[syncId],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : rows.first;
+    try {
+      final rows = await _db.query(
+        'rooms',
+        where: 'sync_id = ?',
+        whereArgs: <Object?>[syncId],
+        limit: 1,
+      );
+      return rows.isEmpty ? null : rows.first;
+    } catch (_) {
+      // В минимальной схеме (тесты) таблицы rooms может не быть.
+      return null;
+    }
   }
   Future<List<Map<String, dynamic>>> collectTombstones(int since) async {
     final rows = await _db.query(

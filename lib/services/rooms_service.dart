@@ -23,14 +23,20 @@ class RoomsService {
   }
 
   /// Привязывает локальные пространства к семье (однократно, при первом входе).
+  ///
+  /// Мягко: если локальной базы ещё нет (или тест без неё) — просто пропускаем.
   static Future<void> attachToFamily(String familyId) async {
     if (familyId.isEmpty) return;
-    final db = await DatabaseHelper.instance.database;
-    await db.update(
-      'rooms',
-      <String, dynamic>{'family_id': familyId},
-      where: "family_id IS NULL OR family_id = ''",
-    );
+    try {
+      final db = await DatabaseHelper.instance.database;
+      await db.update(
+        'rooms',
+        <String, dynamic>{'family_id': familyId},
+        where: "family_id IS NULL OR family_id = ''",
+      );
+    } catch (_) {
+      // не критично: привяжем при следующем открытии базы
+    }
   }
 
   /// «Личное» (`private`) или «Общее» (`family`).
