@@ -721,11 +721,6 @@ class DatabaseHelper {
     await _ensureColumn(db, 'tasks', 'due_time', 'TEXT');
     await _ensureColumn(db, 'tasks', 'reading_value', 'TEXT');
 
-    if (oldVersion < 25) {
-      // v25: пространства принадлежат семье и имеют видимость.
-      await _ensureColumn(db, 'rooms', 'family_id', 'TEXT');
-      await _ensureColumn(db, 'rooms', 'visibility', "TEXT DEFAULT 'private'");
-    }
     await _ensureSyncColumns(db);
     await _backfillSync(db);
     await _createSyncTriggers(db);
@@ -745,6 +740,12 @@ class DatabaseHelper {
     await _ensureColumn(db, 'tasks', 'due_date', 'TEXT');
     await _ensureColumn(db, 'tasks', 'due_time', 'TEXT');
     await _ensureColumn(db, 'tasks', 'reading_value', 'TEXT');
+
+    if (oldVersion < 25) {
+      // v25: пространства принадлежат семье и имеют видимость.
+      await _ensureColumn(db, 'rooms', 'family_id', 'TEXT');
+      await _ensureColumn(db, 'rooms', 'visibility', "TEXT DEFAULT 'private'");
+    }
 
     // 2. Р”РѕСЃРѕР·РґР°С‘Рј РєРѕР»РѕРЅРєРё, РµСЃР»Рё РёС… РЅРµС‚.
     if (oldVersion < 2) {
