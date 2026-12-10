@@ -449,6 +449,11 @@ class SyncRepository {
     // Комната ещё не выбрана — показываем всё, чтобы не потерять данные.
     if (myRoom == null || myRoom.isEmpty) return true;
 
+    // Семейные и расшаренные записи сервер уже проверил по RLS:
+    // они принадлежат семье, а не конкретной комнате устройства.
+    final visibility = payload['visibility'] as String?;
+    if (visibility == 'family' || visibility == 'custom') return true;
+
     if (table == 'notes') {
       final shared = payload['shared'] == 1 || payload['shared'] == true;
       if (shared) return true;

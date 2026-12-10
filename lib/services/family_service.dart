@@ -156,6 +156,7 @@ class FamilyService {
 
   static Future<void> _cache(FamilyInfo info) async {
     await RoomsService.attachToFamily(info.id);
+    await RoomsService.ensureSharedSpace(info.id);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kFamilyId, info.id);
     await prefs.setString(_kFamilyName, info.name);

@@ -428,6 +428,20 @@ void main() {
     });
   });
 
+test('семейная запись чужой комнаты не отбрасывается', () async {
+      final familyRow = <String, dynamic>{
+        'room_id': 'room-B',
+        'visibility': 'family',
+      };
+      final privateRow = <String, dynamic>{
+        'room_id': 'room-B',
+        'visibility': 'private',
+      };
+
+      expect(await repo.belongsToMyRoom('tasks', familyRow), isTrue);
+      expect(await repo.belongsToMyRoom('tasks', privateRow), isFalse);
+    });
+
   group('collectChanges и collectTombstones', () {
     test('в отправку попадают только строки новее since', () async {
       await db.insert('tasks', <String, dynamic>{

@@ -39,6 +39,31 @@ class RoomsService {
     }
   }
 
+  /// Создаёт локальное пространство «Общее», если его ещё нет.
+  ///
+  /// Сервер при создании семьи уже заводит такое пространство; здесь мы
+  /// повторяем его локально, чтобы дела/покупки можно было сразу шарить.
+  static Future<void> ensureSharedSpace(String familyId) async {
+    if (familyId.isEmpty) return;
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query(
+        'rooms',
+        where: "visibility = 'family'",
+        limit: 1,
+      );
+      if (rows.isNotEmpty) return;
+
+      await db.insert('rooms', <String, dynamic>{
+        'name': 'Общее',
+        'family_id': familyId,
+        'visibility': 'family',
+      });
+    } catch (_) {
+      // локальная база ещё не готова — создадим при следующем входе
+    }
+  }
+
   /// «Личное» (`private`) или «Общее» (`family`).
   static Future<void> setVisibility(String syncId, String visibility) async {
     final db = await DatabaseHelper.instance.database;
