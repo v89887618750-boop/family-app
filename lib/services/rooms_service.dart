@@ -87,6 +87,33 @@ class RoomsService {
     }
   }
 
+  /// Принудительно переотправляет пространства и их записи с family_id.
+  ///
+  /// Нужно после первого подключения к семье: строки в облаке могли быть
+  /// созданы раньше с family_id = NULL, и без «касания» они не обновятся.
+  static Future<int> republishToFamily(String familyId) async {
+    final db = await DatabaseHelper.instance.database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    final rooms = await db.update(
+      'rooms',
+      <String, dynamic>{'family_id': familyId, 'updated_at': now},
+    );
+
+    for (final table in const <String>['tasks', 'purchases', 'notes']) {
+      try {
+        await db.update(
+          table,
+          <String, dynamic>{'updated_at': now},
+          where: 'room_id IN (SELECT sync_id FROM rooms)',
+        );
+      } catch (_) {
+        // таблицы может не быть в старой/тестовой схеме
+      }
+    }
+    return rooms;
+  }
+
   /// «Личное» (`private`) или «Общее» (`family`).
   static Future<void> setVisibility(String syncId, String visibility) async {
     final db = await DatabaseHelper.instance.database;

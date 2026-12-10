@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
 import '../services/family_service.dart';
+import '../sync/sync_service.dart';
 import '../services/rooms_service.dart';
 import '../utils/app_events.dart';
 import '../utils/app_settings.dart';
@@ -277,6 +278,38 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       ],
                     ),
                   ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.cloud_upload_outlined),
+                  label: const Text('Отправить пространства в семью'),
+                  onPressed: () async {
+                    final familyId = await FamilyService.familyId();
+                    if (familyId == null) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Сначала создайте или вступите в семью'),
+                        ),
+                      );
+                      return;
+                    }
+                    await RoomsService.republishToFamily(familyId);
+                    try {
+                      await SyncService.autoSync();
+                    } catch (_) {
+                      // без сети отправится позже
+                    }
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Пространства отправлены: теперь их видят родные',
+                        ),
+                      ),
+                    );
+                    await _load();
+                  },
                 ),
                 const SizedBox(height: 8),
                 ..._rooms.map((room) {
