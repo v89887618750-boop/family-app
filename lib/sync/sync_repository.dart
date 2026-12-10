@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// Что произошло при применении входящей строки — удобно и для логов,
@@ -220,6 +221,11 @@ class SyncRepository {
         final vis = room?['visibility'] as String?;
         payload['visibility'] = (vis == null || vis.isEmpty) ? 'private' : vis;
       }
+      // Если в строке нет семьи, берём её из настроек: иначе в облаке
+      // останется family_id = NULL и родные эту запись не увидят.
+      if (payload['family_id'] == null) {
+        payload['family_id'] = await _cachedFamilyId();
+      }
       // Газета — семейная хроника: всегда видима всей семье.
       if (table.startsWith('gazette_')) {
         payload['visibility'] = 'family';
@@ -249,6 +255,15 @@ class SyncRepository {
   }
 
   /// Удаления, зафиксированные после [since], в виде строк для облака.
+  Future<String?> _cachedFamilyId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final id = prefs.getString('family_id');
+      return (id == null || id.isEmpty) ? null : id;
+    } catch (_) {
+      return null;
+    }
+  }
   Future<Map<String, dynamic>?> _roomBySyncId(Object? syncId) async {
     if (syncId is! String || syncId.isEmpty) return null;
     try {

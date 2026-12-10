@@ -24,16 +24,39 @@ class RoomsService {
 
   /// Привязывает локальные пространства к семье (однократно, при первом входе).
   ///
-  /// Мягко: если локальной базы ещё нет (или тест без неё) — просто пропускаем.
+  /// Если привязка произошла впервые — «трогаем» пространства и записи,
+  /// чтобы синхронизация переотправила их уже с family_id (иначе в облаке
+  /// останутся строки с NULL и родные их не увидят).
   static Future<void> attachToFamily(String familyId) async {
     if (familyId.isEmpty) return;
     try {
       final db = await DatabaseHelper.instance.database;
+      final pending = await db.query(
+        'rooms',
+        where: "family_id IS NULL OR family_id = ''",
+        columns: <String>['id'],
+      );
+      if (pending.isEmpty) return;
+
       await db.update(
         'rooms',
         <String, dynamic>{'family_id': familyId},
         where: "family_id IS NULL OR family_id = ''",
       );
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await db.update('rooms', <String, dynamic>{'updated_at': now});
+      for (final table in const <String>['tasks', 'purchases', 'notes']) {
+        try {
+          await db.update(
+            table,
+            <String, dynamic>{'updated_at': now},
+            where: 'room_id IN (SELECT sync_id FROM rooms)',
+          );
+        } catch (_) {
+          // таблицы может не быть в старой/тестовой схеме
+        }
+      }
     } catch (_) {
       // не критично: привяжем при следующем открытии базы
     }
