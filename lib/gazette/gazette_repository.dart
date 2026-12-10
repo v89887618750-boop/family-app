@@ -181,6 +181,45 @@ class GazetteRepository {
     'sync_status',
   ];
 
+  /// Запись по sync_id (для экрана просмотра).
+  Future<GazettePost?> bySyncId(String syncId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'gazette_posts',
+      columns: _postColumns,
+      where: 'sync_id = ?',
+      whereArgs: <Object?>[syncId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return GazettePost.fromMap(rows.first);
+  }
+
+  /// Итоги опроса: сколько голосов за каждый вариант.
+  Future<Map<String, int>> pollResults(String postSyncId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'gazette_votes',
+      where: 'post_sync_id = ?',
+      whereArgs: <Object?>[postSyncId],
+    );
+    final counts = <String, int>{};
+    for (final row in rows) {
+      try {
+        final decoded = jsonDecode((row['option_ids_json'] as String?) ?? '[]');
+        if (decoded is List) {
+          for (final option in decoded) {
+            final id = '$option';
+            counts[id] = (counts[id] ?? 0) + 1;
+          }
+        }
+      } catch (_) {
+        // битый голос пропускаем
+      }
+    }
+    return counts;
+  }
+
   /// Лента: без удалённых, свежие сверху.
   Future<List<GazettePost>> feed({
     required String roomId,

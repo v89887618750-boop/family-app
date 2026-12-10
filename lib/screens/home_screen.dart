@@ -10,7 +10,7 @@ import 'family_screen.dart';
 import 'notes_screen.dart';
 import 'settings_screen.dart';
 import 'dashboard_screen.dart'; // <-- Импортируем дашборд
-import 'chat_screen.dart';
+import '../gazette/gazette_feed_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final Function(bool) onThemeChanged;
@@ -189,7 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
       const FamilyScreen(),     // 3: Семья
       const NotesScreen(),      // 4: Заметки
       const SizedBox.shrink(),  // 5: Настройки — не вкладка, см. _openSettings
-      const ChatScreen(),       // 6: Чат
+      const GazetteFeedScreen(), // 6: Семейная газета (вместо чата)
     ];
 
     // Семь подписей в нижнем баре не помещались на 360 dp: «Настройки»
@@ -231,7 +231,7 @@ class _PillNav extends StatelessWidget {
     (Icons.shopping_cart_rounded, 'Покупки'),
     (Icons.family_restroom_rounded, 'Семья'),
     (Icons.sticky_note_2_rounded, 'Заметки'),
-    (Icons.chat_bubble_rounded, 'Чат'),
+    (Icons.newspaper_rounded, 'Газета'),
   ];
 
   @override
